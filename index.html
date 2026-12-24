@@ -1,0 +1,4382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Deadeye Canyon — 1v1 Sniper Quiz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<style>
+  :root {
+    --wood-dark: #1d110a;
+    --wood-mid: #3a2112;
+    --wood-light: #5c361d;
+    --brass: #d99b38;
+    --brass-bright: #f2c161;
+    --parchment: #f5e2c1;
+    --parchment-dim: #d2b68b;
+    --crimson: #b83227;
+    --crimson-bright: #e04a3d;
+    --sage: #2e8549;
+    --sage-bright: #49b069;
+    --dust: #e39a54;
+    --font-display: 'Rye', Georgia, 'Times New Roman', serif;
+    --font-ui: 'Barlow Condensed', 'Trebuchet MS', system-ui, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #1b0e07;
+    font-family: var(--font-ui);
+    color: var(--parchment);
+  }
+
+  #gameCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    display: block;
+    z-index: 1;
+  }
+
+  /* Screen edge feedback flashes */
+  #flashOverlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 12;
+    opacity: 0;
+    transition: opacity 0.14s ease-out;
+  }
+  #flashOverlay.flash-hit {
+    background: radial-gradient(circle, rgba(73,176,105,0) 45%, rgba(73,176,105,0.52) 100%);
+    opacity: 1;
+  }
+  #flashOverlay.flash-miss {
+    background: radial-gradient(circle, rgba(224,74,61,0.08) 38%, rgba(184,50,39,0.72) 100%);
+    opacity: 1;
+  }
+
+  /* Subtle warm vignette on menus */
+  #menuVignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    background:
+      radial-gradient(circle at 50% 42%, rgba(25,11,4,0.06) 28%, rgba(18,8,3,0.78) 100%),
+      linear-gradient(180deg, rgba(16,7,2,0.45) 0%, rgba(16,7,2,0) 24%, rgba(16,7,2,0.5) 100%);
+    transition: opacity 0.35s ease;
+  }
+  #menuVignette.hidden {
+    opacity: 0;
+  }
+
+  /* Hip-fire minimal crosshair */
+  #hipCrosshair {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 34px;
+    height: 34px;
+    pointer-events: none;
+    z-index: 14;
+    transition: opacity 0.12s ease;
+  }
+  #hipCrosshair.hidden { opacity: 0; }
+  #hipCrosshair .ch-line {
+    position: absolute;
+    background: rgba(255, 240, 210, 0.9);
+    box-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+  }
+  #hipCrosshair .ch-t { width: 2px; height: 9px; left: 16px; top: 0; }
+  #hipCrosshair .ch-b { width: 2px; height: 9px; left: 16px; bottom: 0; }
+  #hipCrosshair .ch-l { height: 2px; width: 9px; top: 16px; left: 0; }
+  #hipCrosshair .ch-r { height: 2px; width: 9px; top: 16px; right: 0; }
+  #hipCrosshair .ch-dot {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #ffd166;
+    left: 15.5px;
+    top: 15.5px;
+    box-shadow: 0 0 4px rgba(0,0,0,0.9);
+  }
+
+  /* Realistic 100% Steady Sniper Scope Overlay */
+  #scopeOverlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 15;
+    opacity: 0;
+    overflow: hidden;
+  }
+  #scopeOverlay.active {
+    opacity: 1;
+  }
+  #scopeSvg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #scopeReadout {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, 34vmin);
+    display: flex;
+    gap: 22px;
+    font-family: var(--font-ui);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: rgba(255, 228, 173, 0.85);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.95);
+    pointer-events: none;
+    z-index: 16;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+  #scopeReadout.active { opacity: 1; }
+  #scopeReadout span {
+    background: rgba(12, 8, 5, 0.55);
+    border: 1px solid rgba(217, 155, 56, 0.35);
+    border-radius: 4px;
+    padding: 2px 9px;
+  }
+
+  /* Bolt-cycle cooldown indicator */
+  #boltIndicator {
+    position: fixed;
+    left: 50%;
+    top: calc(50% + 28px);
+    transform: translateX(-50%);
+    width: 68px;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(10, 6, 4, 0.65);
+    border: 1px solid rgba(217, 155, 56, 0.45);
+    overflow: hidden;
+    z-index: 17;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+  }
+  #boltIndicator.active { opacity: 1; }
+  #boltFill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, var(--brass), var(--brass-bright));
+  }
+
+  /* Toast / Floating shot feedback */
+  #shotToast {
+    position: fixed;
+    left: 50%;
+    top: 66%;
+    transform: translate(-50%, 0);
+    font-family: var(--font-display);
+    font-size: 28px;
+    letter-spacing: 0.05em;
+    pointer-events: none;
+    z-index: 18;
+    opacity: 0;
+    text-shadow: 0 3px 10px rgba(0,0,0,0.92), 0 0 2px rgba(0,0,0,0.95);
+    transition: opacity 0.18s ease, transform 0.32s ease;
+    text-align: center;
+    white-space: nowrap;
+  }
+  #shotToast.show {
+    opacity: 1;
+    transform: translate(-50%, -18px);
+  }
+  #shotToast.good { color: #7ef09c; }
+  #shotToast.bad { color: #ff7b6b; }
+  #shotToast.neutral { color: #f6d38b; }
+
+  /* Active Game HUD */
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 20;
+    display: none;
+  }
+  #hud.visible { display: block; }
+
+  .hud-top {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    right: 16px;
+    display: grid;
+    grid-template-columns: 220px minmax(280px, 1fr) 220px;
+    gap: 14px;
+    align-items: start;
+  }
+
+  .hud-card {
+    background: linear-gradient(180deg, rgba(32, 18, 10, 0.88), rgba(20, 11, 6, 0.86));
+    border: 2px solid rgba(217, 155, 56, 0.65);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,220,160,0.18);
+    padding: 8px 13px;
+  }
+
+  .hud-player-label {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--brass-bright);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .hud-score {
+    font-family: var(--font-display);
+    font-size: 28px;
+    line-height: 1.1;
+    color: var(--parchment);
+    margin: 2px 0;
+  }
+  .hud-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--parchment-dim);
+  }
+  .streak-pill {
+    color: #ffd166;
+    font-weight: 800;
+  }
+
+  .hud-question-box {
+    background: linear-gradient(180deg, rgba(30, 17, 9, 0.92), rgba(18, 10, 5, 0.90));
+    border: 2px solid rgba(242, 193, 97, 0.78);
+    border-radius: 10px;
+    box-shadow: 0 8px 26px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,235,190,0.22);
+    padding: 9px 18px 10px;
+    text-align: center;
+    max-width: 780px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  .hud-q-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--brass-bright);
+    margin-bottom: 4px;
+  }
+  .hud-q-text {
+    font-size: clamp(21px, 2.3vw, 29px);
+    font-weight: 700;
+    line-height: 1.16;
+    color: #fff6e6;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.85);
+    word-wrap: break-word;
+  }
+  .timer-track {
+    margin-top: 7px;
+    width: 100%;
+    height: 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(217, 155, 56, 0.3);
+    overflow: hidden;
+  }
+  .timer-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #49b069, #f2c161);
+    transition: width 0.08s linear;
+  }
+  .timer-fill.low {
+    background: linear-gradient(90deg, #b83227, #ff6c52);
+  }
+
+  .hud-bottom-hint {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(18, 10, 5, 0.65);
+    border: 1px solid rgba(217, 155, 56, 0.35);
+    border-radius: 999px;
+    padding: 4px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: rgba(245, 226, 193, 0.85);
+    white-space: nowrap;
+  }
+  .hud-bottom-hint b {
+    color: var(--brass-bright);
+  }
+
+  /* Match countdown overlay */
+  #countdownOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    pointer-events: none;
+    background: rgba(18, 9, 4, 0.32);
+  }
+  #countdownOverlay.visible { display: flex; }
+  #countdownText {
+    font-family: var(--font-display);
+    font-size: clamp(72px, 14vw, 140px);
+    color: var(--brass-bright);
+    text-shadow: 0 8px 30px rgba(0,0,0,0.9), 0 0 28px rgba(242,193,97,0.45);
+  }
+  #countdownSub {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--parchment);
+    text-shadow: 0 2px 10px rgba(0,0,0,0.95);
+    margin-top: 4px;
+  }
+
+  /* Menus & Modals */
+  .screen-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .screen-overlay.visible {
+    display: flex;
+  }
+
+  /* Main Menu */
+  #mainMenu {
+    flex-direction: column;
+    justify-content: center;
+    gap: 26px;
+  }
+  .title-block {
+    text-align: center;
+    filter: drop-shadow(0 8px 24px rgba(0,0,0,0.85));
+  }
+  .title-eyebrow {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--brass-bright);
+    margin-bottom: 6px;
+  }
+  .title-main {
+    font-family: var(--font-display);
+    font-size: clamp(44px, 7.2vw, 82px);
+    line-height: 1.02;
+    margin: 0;
+    color: #ffe8c2;
+    text-shadow: 0 5px 0 #3f200e, 0 12px 32px rgba(0,0,0,0.75);
+  }
+  .title-sub {
+    margin-top: 10px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #f0d0a0;
+  }
+
+  .menu-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    width: min(340px, 90vw);
+  }
+
+  .btn {
+    appearance: none;
+    border: 2px solid var(--brass);
+    border-radius: 7px;
+    background: linear-gradient(180deg, #4b2a16 0%, #2a170c 100%);
+    color: var(--parchment);
+    font-family: var(--font-ui);
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    padding: 13px 22px;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,220,160,0.28);
+    transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+  }
+  .btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: var(--brass-bright);
+    background: linear-gradient(180deg, #62371d 0%, #3a2010 100%);
+    box-shadow: 0 9px 24px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,232,180,0.4);
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(0);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: linear-gradient(180deg, #c97c27 0%, #8a4912 100%);
+    border-color: #ffd37d;
+    color: #fff8eb;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.55);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, #df9036 0%, #a25918 100%);
+    border-color: #ffe3a8;
+  }
+  .btn-danger {
+    background: linear-gradient(180deg, #992a21 0%, #631914 100%);
+    border-color: #e06a5f;
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: linear-gradient(180deg, #b83227 0%, #7c2019 100%);
+  }
+  .btn-sm {
+    font-size: 15px;
+    padding: 7px 14px;
+    letter-spacing: 0.06em;
+  }
+
+  /* Wood Panel Modals */
+  .modal-backdrop {
+    background: rgba(10, 5, 2, 0.72);
+    backdrop-filter: blur(4px);
+  }
+  .modal-panel {
+    width: min(560px, 95vw);
+    max-height: 92vh;
+    overflow-y: auto;
+    background: linear-gradient(180deg, #2d1a0f 0%, #1d1009 100%);
+    border: 3px solid var(--brass);
+    border-radius: 12px;
+    box-shadow: 0 22px 60px rgba(0,0,0,0.85), inset 0 1px 0 rgba(255,224,168,0.22);
+    padding: 24px 26px;
+    position: relative;
+  }
+  .modal-panel.wide {
+    width: min(920px, 96vw);
+  }
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid rgba(217, 155, 56, 0.35);
+    padding-bottom: 12px;
+    margin-bottom: 18px;
+  }
+  .modal-title {
+    font-family: var(--font-display);
+    font-size: 28px;
+    color: var(--brass-bright);
+    margin: 0;
+  }
+  .close-btn {
+    background: transparent;
+    border: 1px solid rgba(217,155,56,0.45);
+    color: var(--parchment);
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    font-size: 20px;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .close-btn:hover {
+    background: rgba(217,155,56,0.2);
+    border-color: var(--brass-bright);
+  }
+
+  label.field-label {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--brass-bright);
+    margin-bottom: 6px;
+  }
+
+  input[type="text"], select, textarea {
+    width: 100%;
+    background: #130a05;
+    border: 2px solid rgba(217, 155, 56, 0.45);
+    border-radius: 6px;
+    color: var(--parchment);
+    font-family: var(--font-ui);
+    font-size: 18px;
+    padding: 10px 12px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  input[type="text"]:focus, select:focus, textarea:focus {
+    border-color: var(--brass-bright);
+    box-shadow: 0 0 0 2px rgba(242, 193, 97, 0.22);
+  }
+  textarea {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 13.5px;
+    line-height: 1.48;
+    min-height: 290px;
+    resize: vertical;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  .field-group { margin-bottom: 16px; }
+
+  .packet-manager-grid {
+    display: grid;
+    grid-template-columns: 250px 1fr;
+    gap: 18px;
+  }
+  .packet-list-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 440px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .packet-item {
+    border: 2px solid rgba(217, 155, 56, 0.35);
+    background: rgba(16, 9, 5, 0.72);
+    border-radius: 7px;
+    padding: 10px 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .packet-item:hover {
+    border-color: rgba(242, 193, 97, 0.7);
+    background: rgba(58, 33, 18, 0.55);
+  }
+  .packet-item.active {
+    border-color: var(--brass-bright);
+    background: linear-gradient(180deg, rgba(138, 73, 18, 0.45), rgba(45, 25, 13, 0.85));
+  }
+  .packet-item-name {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--parchment);
+  }
+  .packet-item-count {
+    font-size: 14px;
+    color: var(--brass-bright);
+  }
+
+  .counter-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .valid-badge {
+    font-size: 14px;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: rgba(46, 133, 73, 0.28);
+    border: 1px solid var(--sage-bright);
+    color: #9af0b3;
+  }
+  .invalid-badge {
+    font-size: 13px;
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(184, 50, 39, 0.28);
+    border: 1px solid #e06a5f;
+    color: #ffaaa3;
+  }
+  .format-hint {
+    font-size: 13px;
+    color: var(--parchment-dim);
+    margin-bottom: 7px;
+  }
+  .format-hint code {
+    background: rgba(0,0,0,0.45);
+    border: 1px solid rgba(217,155,56,0.28);
+    padding: 1px 6px;
+    border-radius: 4px;
+    color: var(--brass-bright);
+    font-size: 12.5px;
+  }
+
+  .row-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+
+  /* Packet selector cards for SP & Host */
+  .packet-radio-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .packet-choice {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    border: 2px solid rgba(217, 155, 56, 0.35);
+    border-radius: 7px;
+    background: rgba(15, 8, 4, 0.72);
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .packet-choice:hover { border-color: var(--brass); }
+  .packet-choice.selected {
+    border-color: var(--brass-bright);
+    background: rgba(138, 73, 18, 0.38);
+  }
+  .packet-choice-name { font-size: 19px; font-weight: 700; }
+  .packet-choice-count {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--brass-bright);
+    background: rgba(0,0,0,0.4);
+    padding: 2px 9px;
+    border-radius: 999px;
+  }
+
+  /* Host Lobby Room Code */
+  .room-code-box {
+    text-align: center;
+    background: #120905;
+    border: 2px dashed var(--brass-bright);
+    border-radius: 10px;
+    padding: 18px 16px;
+    margin: 12px 0;
+  }
+  .room-code-label {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--parchment-dim);
+  }
+  .room-code-value {
+    font-family: var(--font-display);
+    font-size: 54px;
+    letter-spacing: 0.18em;
+    color: var(--brass-bright);
+    text-shadow: 0 3px 16px rgba(242,193,97,0.35);
+    margin: 6px 0 12px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .status-line {
+    text-align: center;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--parchment);
+    margin-top: 10px;
+    min-height: 24px;
+  }
+  .status-line.error { color: #ff8e80; }
+  .status-line.ok { color: #8af0a7; }
+
+  #joinCodeInput {
+    text-align: center;
+    font-family: var(--font-display);
+    font-size: 38px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    padding: 12px;
+  }
+
+  /* Pause / Lock Prompt */
+  #pauseOverlay {
+    background: rgba(12, 6, 3, 0.56);
+    backdrop-filter: blur(2px);
+    z-index: 36;
+  }
+  .pause-card {
+    text-align: center;
+    background: linear-gradient(180deg, rgba(45,26,15,0.95), rgba(24,13,7,0.95));
+    border: 2px solid var(--brass-bright);
+    border-radius: 12px;
+    padding: 26px 34px;
+    box-shadow: 0 18px 46px rgba(0,0,0,0.8);
+    max-width: 420px;
+    width: 92vw;
+  }
+  .pause-card h2 {
+    font-family: var(--font-display);
+    color: var(--brass-bright);
+    margin: 0 0 8px;
+    font-size: 30px;
+  }
+  .pause-card p {
+    font-size: 18px;
+    color: var(--parchment-dim);
+    margin: 0 0 18px;
+  }
+
+  /* Waiting for Opponent overlay (bottom-left compact so player can watch right lane!) */
+  #waitingOverlay {
+    position: fixed;
+    left: 50%;
+    bottom: 54px;
+    transform: translateX(-50%);
+    z-index: 32;
+    display: none;
+    pointer-events: auto;
+    background: linear-gradient(180deg, rgba(34, 19, 10, 0.94), rgba(18, 10, 5, 0.94));
+    border: 2px solid var(--brass-bright);
+    border-radius: 10px;
+    padding: 16px 26px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.75);
+    text-align: center;
+    min-width: 340px;
+    max-width: 92vw;
+  }
+  #waitingOverlay.visible { display: block; }
+  #waitingOverlay h3 {
+    font-family: var(--font-display);
+    font-size: 24px;
+    margin: 0 0 4px;
+    color: var(--brass-bright);
+  }
+  #waitingOverlay p {
+    margin: 4px 0;
+    font-size: 18px;
+    color: var(--parchment);
+  }
+
+  /* Game Over Results Grid */
+  .results-banner {
+    text-align: center;
+    margin-bottom: 16px;
+  }
+  .results-banner h2 {
+    font-family: var(--font-display);
+    font-size: 40px;
+    margin: 0;
+    color: var(--brass-bright);
+    text-shadow: 0 4px 18px rgba(0,0,0,0.8);
+  }
+  .results-banner.win h2 { color: #8af0a7; }
+  .results-banner.lose h2 { color: #ff8e80; }
+  .results-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .results-grid.single {
+    grid-template-columns: 1fr;
+    max-width: 340px;
+    margin: 0 auto 16px;
+  }
+  .result-card {
+    background: #140a05;
+    border: 2px solid rgba(217,155,56,0.48);
+    border-radius: 9px;
+    padding: 14px 16px;
+    text-align: center;
+  }
+  .result-card.winner {
+    border-color: #ffd166;
+    background: linear-gradient(180deg, rgba(138,73,18,0.34), #140a05);
+    box-shadow: 0 0 22px rgba(242,193,97,0.22);
+  }
+  .result-card h3 {
+    margin: 0 0 8px;
+    font-size: 20px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--brass-bright);
+  }
+  .result-stat-big {
+    font-family: var(--font-display);
+    font-size: 38px;
+    color: var(--parchment);
+    margin-bottom: 8px;
+  }
+  .result-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 0;
+    border-top: 1px solid rgba(217,155,56,0.18);
+    font-size: 17px;
+  }
+  .result-row span:last-child { font-weight: 700; color: #fff6e6; }
+
+  .toast-inline {
+    font-size: 15px;
+    font-weight: 700;
+    color: #8af0a7;
+    margin-right: auto;
+    align-self: center;
+  }
+
+  /* Responsive adjustments */
+  @media (max-width: 820px) {
+    .hud-top {
+      grid-template-columns: 1fr 1fr;
+      grid-template-areas:
+        "question question"
+        "left right";
+    }
+    .hud-question-box { grid-area: question; }
+    .hud-left { grid-area: left; }
+    .hud-right { grid-area: right; }
+    .packet-manager-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+<div id="menuVignette"></div>
+<div id="flashOverlay"></div>
+
+<!-- Hip-fire minimal crosshair -->
+<div id="hipCrosshair" class="hidden">
+  <div class="ch-line ch-t"></div>
+  <div class="ch-line ch-b"></div>
+  <div class="ch-line ch-l"></div>
+  <div class="ch-line ch-r"></div>
+  <div class="ch-dot"></div>
+</div>
+
+<!-- 100% Steady Sniper Scope Overlay -->
+<div id="scopeOverlay">
+  <svg id="scopeSvg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="scopeGlass" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#fff4db" stop-opacity="0.02"/>
+        <stop offset="72%" stop-color="#a8d5df" stop-opacity="0.03"/>
+        <stop offset="92%" stop-color="#221810" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="#050302" stop-opacity="0.72"/>
+      </radialGradient>
+      <linearGradient id="lensGlare" x1="20%" y1="15%" x2="80%" y2="85%">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.11"/>
+        <stop offset="28%" stop-color="#ffffff" stop-opacity="0"/>
+        <stop offset="70%" stop-color="#f5c06b" stop-opacity="0"/>
+        <stop offset="100%" stop-color="#f5c06b" stop-opacity="0.07"/>
+      </linearGradient>
+      <mask id="scopeApertureMask">
+        <rect x="0" y="0" width="1920" height="1080" fill="white"/>
+        <circle cx="960" cy="540" r="468" fill="black"/>
+      </mask>
+    </defs>
+
+    <!-- Outer black vignette mask -->
+    <rect x="0" y="0" width="1920" height="1080" fill="#070504" mask="url(#scopeApertureMask)"/>
+    <circle cx="960" cy="540" r="478" fill="none" stroke="#18120e" stroke-width="24"/>
+    <circle cx="960" cy="540" r="466" fill="url(#scopeGlass)"/>
+    <circle cx="960" cy="540" r="466" fill="url(#lensGlare)"/>
+    <circle cx="960" cy="540" r="466" fill="none" stroke="#000000" stroke-width="4" opacity="0.85"/>
+    <circle cx="960" cy="540" r="458" fill="none" stroke="#d99b38" stroke-width="1.2" opacity="0.3"/>
+
+    <!-- Thin black crosshair lines with heavier outer stadia -->
+    <line x1="494" y1="540" x2="720" y2="540" stroke="#0a0806" stroke-width="5.5"/>
+    <line x1="1200" y1="540" x2="1426" y2="540" stroke="#0a0806" stroke-width="5.5"/>
+    <line x1="960" y1="780" x2="960" y2="1006" stroke="#0a0806" stroke-width="5.5"/>
+    <line x1="960" y1="74" x2="960" y2="300" stroke="#0a0806" stroke-width="3.5"/>
+
+    <line x1="494" y1="540" x2="1426" y2="540" stroke="#0c0907" stroke-width="1.6"/>
+    <line x1="960" y1="74" x2="960" y2="1006" stroke="#0c0907" stroke-width="1.6"/>
+
+    <!-- Mil-dot range tick marks -->
+    <g stroke="#0c0907" stroke-width="2">
+      <!-- Horizontal left ticks -->
+      <line x1="912" y1="533" x2="912" y2="547"/>
+      <line x1="864" y1="530" x2="864" y2="550"/>
+      <line x1="816" y1="533" x2="816" y2="547"/>
+      <line x1="768" y1="529" x2="768" y2="551"/>
+      <!-- Horizontal right ticks -->
+      <line x1="1008" y1="533" x2="1008" y2="547"/>
+      <line x1="1056" y1="530" x2="1056" y2="550"/>
+      <line x1="1104" y1="533" x2="1104" y2="547"/>
+      <line x1="1152" y1="529" x2="1152" y2="551"/>
+      <!-- Vertical top ticks -->
+      <line x1="953" y1="492" x2="967" y2="492"/>
+      <line x1="950" y1="444" x2="970" y2="444"/>
+      <line x1="953" y1="396" x2="967" y2="396"/>
+      <line x1="949" y1="348" x2="971" y2="348"/>
+      <!-- Vertical bottom ticks -->
+      <line x1="953" y1="588" x2="967" y2="588"/>
+      <line x1="950" y1="636" x2="970" y2="636"/>
+      <line x1="953" y1="684" x2="967" y2="684"/>
+      <line x1="949" y1="732" x2="971" y2="732"/>
+    </g>
+
+    <!-- Mil dots -->
+    <g fill="#0c0907">
+      <circle cx="888" cy="540" r="2.2"/>
+      <circle cx="840" cy="540" r="2.2"/>
+      <circle cx="792" cy="540" r="2.2"/>
+      <circle cx="1032" cy="540" r="2.2"/>
+      <circle cx="1080" cy="540" r="2.2"/>
+      <circle cx="1128" cy="540" r="2.2"/>
+      <circle cx="960" cy="612" r="2.2"/>
+      <circle cx="960" cy="660" r="2.2"/>
+      <circle cx="960" cy="708" r="2.2"/>
+      <circle cx="960" cy="468" r="2.2"/>
+      <circle cx="960" cy="420" r="2.2"/>
+    </g>
+
+    <!-- Clean center aiming dot -->
+    <circle cx="960" cy="540" r="3.4" fill="#090706"/>
+    <circle cx="960" cy="540" r="1.8" fill="#ff3b2f"/>
+  </svg>
+</div>
+
+<div id="scopeReadout">
+  <span id="zoomReadout">3.4×</span>
+  <span id="rangeReadout">--- m</span>
+</div>
+
+<div id="boltIndicator"><div id="boltFill"></div></div>
+<div id="shotToast"></div>
+
+<!-- Active Gameplay HUD -->
+<div id="hud">
+  <div class="hud-top">
+    <div class="hud-card hud-left">
+      <div class="hud-player-label"><span>YOU</span><span id="hudMyAcc">ACC --%</span></div>
+      <div class="hud-score" id="hudMyScore">0</div>
+      <div class="hud-meta">
+        <span class="streak-pill" id="hudMyStreak">STREAK ×0</span>
+        <span id="hudMyCorrect">0 correct</span>
+      </div>
+    </div>
+
+    <div class="hud-question-box">
+      <div class="hud-q-header">
+        <span id="hudProgress">Question 1 / 12</span>
+        <span id="hudPacketLabel">General Knowledge</span>
+        <span id="hudTimerText">25s</span>
+      </div>
+      <div class="hud-q-text" id="hudQuestionText">Loading...</div>
+      <div class="timer-track" id="hudTimerTrack">
+        <div class="timer-fill" id="hudTimerFill"></div>
+      </div>
+    </div>
+
+    <div class="hud-card hud-right" id="hudOppCard">
+      <div class="hud-player-label"><span id="hudOppName">OPPONENT</span><span id="hudOppProgress">0 / 12</span></div>
+      <div class="hud-score" id="hudOppScore">0</div>
+      <div class="hud-meta">
+        <span class="streak-pill" id="hudOppStreak">STREAK ×0</span>
+        <span id="hudOppStatus">Ready</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-bottom-hint">
+    <b>LMB</b> Fire &nbsp;•&nbsp; <b>RMB / Shift</b> Scope (Toggle or Hold) &nbsp;•&nbsp; <b>Scroll</b> Zoom (2×–4.5×) &nbsp;•&nbsp; <b>Esc</b> Pause
+  </div>
+</div>
+
+<!-- Start Countdown -->
+<div id="countdownOverlay">
+  <div id="countdownText">3</div>
+  <div id="countdownSub">DRAW YOUR RIFLE</div>
+</div>
+
+<!-- Waiting for Opponent -->
+<div id="waitingOverlay">
+  <h3>Packet Complete!</h3>
+  <p>Waiting for Opponent to Finish...</p>
+  <p id="waitingOppStats" style="color: var(--brass-bright); font-weight: 700;">Opponent: 0 / 0 • Score: 0</p>
+  <p style="font-size: 14px; color: var(--parchment-dim); margin-top: 6px;">Look right to spectate their lane • Esc to release mouse</p>
+</div>
+
+<!-- Main Menu -->
+<div id="mainMenu" class="screen-overlay visible">
+  <div class="title-block">
+    <div class="title-eyebrow">High-Noon Trivia Showdown</div>
+    <h1 class="title-main">Deadeye Canyon</h1>
+    <div class="title-sub">1v1 First-Person Sniper Quiz</div>
+  </div>
+  <div class="menu-buttons">
+    <button class="btn btn-primary" id="btnSinglePlayer">Single Player</button>
+    <button class="btn" id="btnHostMatch">Host 1v1 Match</button>
+    <button class="btn" id="btnJoinMatch">Join 1v1 Match</button>
+    <button class="btn" id="btnQuizPackets">Quiz Packets</button>
+  </div>
+</div>
+
+<!-- Packet Selector Modal (Single Player / Host) -->
+<div id="selectModal" class="screen-overlay modal-backdrop">
+  <div class="modal-panel">
+    <div class="modal-header">
+      <h2 class="modal-title" id="selectModalTitle">Select Quiz Packet</h2>
+      <button class="close-btn" data-close="selectModal">&times;</button>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label">Choose a Quiz Packet</label>
+      <div class="packet-radio-list" id="selectPacketList"></div>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="timerSelect">Per-Question Timer</label>
+      <select id="timerSelect">
+        <option value="25" selected>25 Seconds (Standard)</option>
+        <option value="15">15 Seconds (Quick Draw)</option>
+        <option value="40">40 Seconds (Relaxed)</option>
+        <option value="0">No Timer</option>
+      </select>
+    </div>
+
+    <div class="row-actions">
+      <button class="btn btn-sm" data-close="selectModal">Cancel</button>
+      <button class="btn btn-primary" id="btnConfirmPacketStart">Start Match</button>
+    </div>
+  </div>
+</div>
+
+<!-- Host Lobby Modal -->
+<div id="hostModal" class="screen-overlay modal-backdrop">
+  <div class="modal-panel">
+    <div class="modal-header">
+      <h2 class="modal-title">Host 1v1 Match</h2>
+      <button class="close-btn" id="btnCancelHost">&times;</button>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:18px; margin-bottom:8px;">
+      <span>Packet: <b id="hostPacketName" style="color:var(--brass-bright);">—</b></span>
+      <span id="hostPacketCount" style="color:var(--parchment-dim);">0 Questions</span>
+    </div>
+
+    <div class="room-code-box">
+      <div class="room-code-label">Share Room Code</div>
+      <div class="room-code-value" id="hostRoomCode">----</div>
+      <button class="btn btn-sm btn-primary" id="btnCopyCode">Copy Code</button>
+    </div>
+
+    <div class="status-line" id="hostStatus">Initializing PeerJS room...</div>
+
+    <div class="row-actions" style="justify-content:center; margin-top:18px;">
+      <button class="btn btn-sm" id="btnCancelHostBottom">Back to Menu</button>
+    </div>
+  </div>
+</div>
+
+<!-- Join Match Modal -->
+<div id="joinModal" class="screen-overlay modal-backdrop">
+  <div class="modal-panel">
+    <div class="modal-header">
+      <h2 class="modal-title">Join 1v1 Match</h2>
+      <button class="close-btn" id="btnCancelJoin">&times;</button>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="joinCodeInput">Enter 4-Character Room Code</label>
+      <input type="text" id="joinCodeInput" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false" />
+    </div>
+
+    <div class="status-line" id="joinStatus">Ask the host for their 4-character code.</div>
+
+    <div class="row-actions" style="margin-top:18px;">
+      <button class="btn btn-sm" id="btnCancelJoinBottom">Cancel</button>
+      <button class="btn btn-primary" id="btnConnectJoin">Connect &amp; Join</button>
+    </div>
+  </div>
+</div>
+
+<!-- Quiz Packets Manager Modal -->
+<div id="packetsModal" class="screen-overlay modal-backdrop">
+  <div class="modal-panel wide">
+    <div class="modal-header">
+      <h2 class="modal-title">Quiz Packets Manager</h2>
+      <button class="close-btn" data-close="packetsModal">&times;</button>
+    </div>
+
+    <div class="packet-manager-grid">
+      <div>
+        <button class="btn btn-primary btn-sm" id="btnNewPacket" style="width:100%; margin-bottom:10px;">+ New Packet</button>
+        <div class="packet-list-pane" id="managerPacketList"></div>
+      </div>
+
+      <div>
+        <div class="field-group">
+          <label class="field-label" for="packetNameInput">Packet Name</label>
+          <input type="text" id="packetNameInput" placeholder="e.g., French Verbs, World Capitals" maxlength="60" />
+        </div>
+
+        <div class="field-group">
+          <div class="counter-row">
+            <label class="field-label" for="packetTextarea" style="margin:0;">Questions (Unlimited)</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <span class="valid-badge" id="validCountBadge">0 valid questions</span>
+              <span class="invalid-badge" id="invalidCountBadge" style="display:none;">0 skipped</span>
+            </div>
+          </div>
+          <div class="format-hint">
+            One question per line: <code>Question | Correct Answer | Wrong 1 | Wrong 2 | Wrong 3</code>
+          </div>
+          <textarea id="packetTextarea" spellcheck="false" placeholder="What is the capital of France? | Paris | Lyon | Marseille | Nice&#10;What is 9 × 7? | 63 | 56 | 72 | 64"></textarea>
+        </div>
+
+        <div class="row-actions">
+          <span class="toast-inline" id="packetSaveToast"></span>
+          <button class="btn btn-danger btn-sm" id="btnDeletePacket">Delete Packet</button>
+          <button class="btn btn-primary btn-sm" id="btnSavePacket">Save Packet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Pause / Re-lock Mouse Overlay -->
+<div id="pauseOverlay" class="screen-overlay">
+  <div class="pause-card">
+    <h2>Range Paused</h2>
+    <p id="pauseDesc">Click resume to lock your mouse and keep shooting.</p>
+    <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+      <button class="btn btn-primary" id="btnResume">Resume</button>
+      <button class="btn btn-danger" id="btnQuitMatch">Main Menu</button>
+    </div>
+  </div>
+</div>
+
+<!-- Game Over / Results Modal -->
+<div id="resultsModal" class="screen-overlay modal-backdrop">
+  <div class="modal-panel wide" style="max-width:680px;">
+    <div class="results-banner" id="resultsBanner">
+      <h2 id="resultsHeadline">Packet Complete!</h2>
+      <div id="resultsSubline" style="font-size:19px; color:var(--parchment-dim); margin-top:4px;"></div>
+    </div>
+
+    <div class="results-grid" id="resultsGrid"></div>
+
+    <div class="row-actions" style="justify-content:center;">
+      <button class="btn btn-primary" id="btnPlayAgain">Play Again (Re-Shuffle)</button>
+      <button class="btn" id="btnResultsMenu">Main Menu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// =============================================================================
+// 1. TOP-LEVEL CONSTANTS, CONFIGURATION, AND STATE OBJECTS
+//    (All declared before any functions are defined or called.)
+// =============================================================================
+
+const STORAGE_KEY_PACKETS = 'deadeye_canyon_quiz_packets_v1';
+const STORAGE_KEY_SEEDED = 'deadeye_canyon_seeded_v1';
+const PEER_PREFIX = 'SQ1V1-';
+const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const CFG = {
+  hipFov: 75,
+  defaultScopeZoom: 3.4,
+  minScopeZoom: 2.0,
+  maxScopeZoom: 4.5,
+  baseMouseSens: 0.0022,
+  boltCooldown: 0.6,
+  defaultTimerSec: 25,
+  laneLeftX: -12,
+  laneRightX: 12,
+  laneHalfWidth: 9.2,
+  boothDeckY: 2.6,
+  eyeY: 4.35,
+  boothZ: 0,
+  targetMinZ: 60,
+  targetMaxZ: 140,
+  yawMin: -0.58,
+  yawMax: 0.62,
+  pitchMin: -0.34,
+  pitchMax: 0.36,
+  maxDelta: 0.1,
+  aimSendInterval: 0.075,
+  peerIceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:global.stun.twilio.com:3478' }
+  ]
+};
+
+const STARTER_PACKETS = [
+  {
+    id: 'starter-gk',
+    name: 'General Knowledge',
+    questionsText: [
+      'What planet is known as the Red Planet? | Mars | Venus | Jupiter | Saturn',
+      'Which ocean is the largest on Earth? | Pacific Ocean | Atlantic Ocean | Indian Ocean | Arctic Ocean',
+      'Who painted the Mona Lisa? | Leonardo da Vinci | Pablo Picasso | Vincent van Gogh | Michelangelo',
+      'What is the chemical symbol for gold? | Au | Ag | Fe | Gd',
+      'Which continent is the Sahara Desert in? | Africa | Asia | South America | Australia',
+      'How many bones are in the adult human body? | 206 | 198 | 214 | 184',
+      'What gas do plants absorb during photosynthesis? | Carbon Dioxide | Oxygen | Nitrogen | Helium',
+      'Which instrument has 88 keys? | Piano | Organ | Harp | Accordion',
+      'What is the tallest mountain on Earth? | Mount Everest | K2 | Kilimanjaro | Denali',
+      'Which animal is the largest mammal alive? | Blue Whale | African Elephant | Orca | Giraffe',
+      'In which country were the ancient pyramids of Giza built? | Egypt | Mexico | Peru | Greece',
+      'What is the hardest natural mineral on Earth? | Diamond | Quartz | Topaz | Corundum'
+    ].join('\n')
+  },
+  {
+    id: 'starter-math',
+    name: 'Speed Math',
+    questionsText: [
+      'What is 14 × 6? | 84 | 78 | 86 | 92',
+      'What is 144 ÷ 12? | 12 | 11 | 14 | 16',
+      'What is 25% of 200? | 50 | 40 | 25 | 75',
+      'What is 9² + 9? | 90 | 81 | 99 | 72',
+      'What is 17 + 48? | 65 | 63 | 55 | 75',
+      'What is 100 - 37? | 63 | 67 | 73 | 53',
+      'What is 8 × 15? | 120 | 110 | 125 | 135',
+      'What is √169? | 13 | 12 | 14 | 17',
+      'What is 3³? | 27 | 9 | 18 | 81',
+      'What is 7 × 13? | 91 | 84 | 97 | 89',
+      'What is 210 ÷ 7? | 30 | 27 | 35 | 25',
+      'What is 15% of 60? | 9 | 6 | 12 | 10',
+      'What is 45 + 38? | 83 | 73 | 85 | 79',
+      'What is 12 × 11? | 132 | 121 | 142 | 124',
+      'What is 64 ÷ 4? | 16 | 14 | 18 | 12'
+    ].join('\n')
+  },
+  {
+    id: 'starter-capitals',
+    name: 'World Capitals',
+    questionsText: [
+      'Capital of Japan? | Tokyo | Kyoto | Osaka | Hiroshima',
+      'Capital of Canada? | Ottawa | Toronto | Vancouver | Montreal',
+      'Capital of Australia? | Canberra | Sydney | Melbourne | Perth',
+      'Capital of Brazil? | Brasília | Rio de Janeiro | São Paulo | Salvador',
+      'Capital of France? | Paris | Lyon | Marseille | Bordeaux',
+      'Capital of Italy? | Rome | Milan | Venice | Florence',
+      'Capital of Germany? | Berlin | Munich | Hamburg | Frankfurt',
+      'Capital of Egypt? | Cairo | Alexandria | Luxor | Giza',
+      'Capital of Spain? | Madrid | Barcelona | Seville | Valencia',
+      'Capital of South Korea? | Seoul | Busan | Incheon | Daegu',
+      'Capital of Mexico? | Mexico City | Guadalajara | Cancún | Monterrey',
+      'Capital of Norway? | Oslo | Bergen | Stockholm | Helsinki'
+    ].join('\n')
+  }
+];
+
+const APP = {
+  phase: 'menu', // 'menu' | 'countdown' | 'playing' | 'waiting' | 'gameover'
+  mode: 'single', // 'single' | 'host' | 'join'
+  paused: false,
+  packets: [],
+  selectedPacketId: null,
+  activePacketName: '',
+  activeTimerSec: CFG.defaultTimerSec,
+  selectModalMode: 'single',
+  managerSelectedId: null,
+  lastSelectPacketId: null,
+  lastTimerSec: CFG.defaultTimerSec,
+  countdownTimer: 0,
+  countdownStep: -1,
+  toastTimer: 0,
+  flashTimer: 0,
+  elapsed: 0
+};
+
+const MATCH = {
+  questions: [], // [{ q, options: [4], correctIdx }]
+  currentIndex: 0,
+  questionTimeLeft: CFG.defaultTimerSec,
+  questionResolved: false,
+  score: 0,
+  streak: 0,
+  bestStreak: 0,
+  correctCount: 0,
+  shotsFired: 0,
+  shotsHit: 0,
+  finished: false,
+  finishTime: 0,
+  startTime: 0,
+  opponent: {
+    connected: false,
+    score: 0,
+    streak: 0,
+    bestStreak: 0,
+    correctCount: 0,
+    shotsFired: 0,
+    shotsHit: 0,
+    questionIndex: 0,
+    finished: false,
+    finishTime: 0,
+    yaw: 0,
+    pitch: 0,
+    scoped: false,
+    recoil: 0
+  }
+};
+
+const INPUT = {
+  pointerLocked: false,
+  yaw: 0,
+  pitch: -0.02,
+  scoped: false,
+  rmbDown: false,
+  rmbDownTime: 0,
+  scopeZoom: CFG.defaultScopeZoom,
+  currentFov: CFG.hipFov,
+  scopeBlend: 0,
+  boltTimer: 0,
+  boltProgress: 0,
+  recoilPitch: 0,
+  recoilYaw: 0,
+  recoilBack: 0,
+  swayX: 0,
+  swayY: 0,
+  lastMouseDX: 0,
+  lastMouseDY: 0,
+  lastAimSent: 0
+};
+
+const NET = {
+  peer: null,
+  conn: null,
+  roomCode: '',
+  role: null, // 'host' | 'guest'
+  connected: false,
+  retryCount: 0
+};
+
+const AUDIO = {
+  ctx: null,
+  noiseBuffer: null
+};
+
+const WORLD = {
+  renderer: null,
+  scene: null,
+  camera: null,
+  clockLast: 0,
+  raycaster: null,
+  rifleGroup: null,
+  rifleBoltGroup: null,
+  rifleMuzzleLight: null,
+  rifleMuzzleFlash: null,
+  rifleBasePos: { x: 0.31, y: -0.25, z: -0.58 },
+  muzzleFlashTimer: 0,
+  oppAvatar: null,
+  oppRiflePivot: null,
+  oppMuzzleFlash: null,
+  oppMuzzleTimer: 0,
+  groundMesh: null,
+  dustParticles: null,
+  ambientTumbleweeds: [],
+  localTargets: [],
+  oppTargets: [],
+  tracers: [],
+  burstParticles: [],
+  sharedTumbleweedGeom: null,
+  sharedWoodMat: null,
+  sharedTwigMat: null,
+  sharedDustMat: null,
+  sharedSignBackMat: null,
+  sharedHitSphereMat: null,
+  rangeCheckTimer: 0,
+  lastRangeMeters: 0
+};
+
+const DOM = {};
+
+// =============================================================================
+// 2. DOM CACHING & UTILITY HELPERS
+// =============================================================================
+
+function cacheDom() {
+  const ids = [
+    'gameCanvas', 'menuVignette', 'flashOverlay', 'hipCrosshair',
+    'scopeOverlay', 'scopeReadout', 'zoomReadout', 'rangeReadout',
+    'boltIndicator', 'boltFill', 'shotToast', 'hud',
+    'hudMyAcc', 'hudMyScore', 'hudMyStreak', 'hudMyCorrect',
+    'hudProgress', 'hudPacketLabel', 'hudTimerText', 'hudQuestionText',
+    'hudTimerTrack', 'hudTimerFill', 'hudOppCard', 'hudOppName',
+    'hudOppProgress', 'hudOppScore', 'hudOppStreak', 'hudOppStatus',
+    'countdownOverlay', 'countdownText', 'countdownSub',
+    'waitingOverlay', 'waitingOppStats',
+    'mainMenu', 'btnSinglePlayer', 'btnHostMatch', 'btnJoinMatch', 'btnQuizPackets',
+    'selectModal', 'selectModalTitle', 'selectPacketList', 'timerSelect', 'btnConfirmPacketStart',
+    'hostModal', 'hostPacketName', 'hostPacketCount', 'hostRoomCode', 'btnCopyCode', 'hostStatus',
+    'btnCancelHost', 'btnCancelHostBottom',
+    'joinModal', 'joinCodeInput', 'joinStatus', 'btnCancelJoin', 'btnCancelJoinBottom', 'btnConnectJoin',
+    'packetsModal', 'btnNewPacket', 'managerPacketList', 'packetNameInput', 'packetTextarea',
+    'validCountBadge', 'invalidCountBadge', 'packetSaveToast', 'btnDeletePacket', 'btnSavePacket',
+    'pauseOverlay', 'pauseDesc', 'btnResume', 'btnQuitMatch',
+    'resultsModal', 'resultsBanner', 'resultsHeadline', 'resultsSubline', 'resultsGrid',
+    'btnPlayAgain', 'btnResultsMenu'
+  ];
+  for (let i = 0; i < ids.length; i++) {
+    DOM[ids[i]] = document.getElementById(ids[i]);
+  }
+}
+
+function fisherYatesShuffle(arr) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+function generateRoomCode() {
+  let code = '';
+  for (let i = 0; i < 4; i++) {
+    code += ROOM_CHARS[Math.floor(Math.random() * ROOM_CHARS.length)];
+  }
+  return code;
+}
+
+function parseQuestionsText(rawText) {
+  const lines = (rawText || '').split(/\r?\n/);
+  const valid = [];
+  let invalid = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    const parts = line.split('|').map(s => s.trim());
+    if (parts.length >= 5 && parts[0] && parts[1] && parts[2] && parts[3] && parts[4]) {
+      valid.push({
+        q: parts[0],
+        correct: parts[1],
+        wrongs: [parts[2], parts[3], parts[4]]
+      });
+    } else {
+      invalid++;
+    }
+  }
+  return { valid, invalid };
+}
+
+function buildShuffledMatchQuestions(parsedQuestions) {
+  const order = fisherYatesShuffle(parsedQuestions);
+  return order.map(item => {
+    const tagged = [
+      { text: item.correct, isCorrect: true },
+      { text: item.wrongs[0], isCorrect: false },
+      { text: item.wrongs[1], isCorrect: false },
+      { text: item.wrongs[2], isCorrect: false }
+    ];
+    const shuffledOpts = fisherYatesShuffle(tagged);
+    const correctIdx = shuffledOpts.findIndex(o => o.isCorrect);
+    return {
+      q: item.q,
+      options: shuffledOpts.map(o => o.text),
+      correctIdx: correctIdx
+    };
+  });
+}
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function showOverlay(id) {
+  const overlays = ['mainMenu', 'selectModal', 'hostModal', 'joinModal', 'packetsModal', 'pauseOverlay', 'resultsModal'];
+  for (let i = 0; i < overlays.length; i++) {
+    const el = DOM[overlays[i]];
+    if (el) el.classList.toggle('visible', overlays[i] === id);
+  }
+  const inPlay = !id;
+  DOM.menuVignette.classList.toggle('hidden', inPlay);
+}
+
+function hideAllOverlays() {
+  showOverlay(null);
+}
+
+function showShotToast(text, type) {
+  DOM.shotToast.textContent = text;
+  DOM.shotToast.className = 'show ' + (type || 'neutral');
+  APP.toastTimer = 1.15;
+}
+
+function triggerScreenFlash(type) {
+  DOM.flashOverlay.className = type === 'hit' ? 'flash-hit' : 'flash-miss';
+  APP.flashTimer = type === 'hit' ? 0.22 : 0.34;
+}
+
+// =============================================================================
+// 3. LOCALSTORAGE QUIZ PACKETS MANAGER
+// =============================================================================
+
+function loadPackets() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_PACKETS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        APP.packets = parsed;
+      }
+    } else if (!localStorage.getItem(STORAGE_KEY_SEEDED)) {
+      APP.packets = STARTER_PACKETS.map(p => ({ ...p }));
+      savePacketsToStorage();
+      localStorage.setItem(STORAGE_KEY_SEEDED, '1');
+    }
+  } catch (err) {
+    console.warn('localStorage unavailable, using starter packets in memory.', err);
+    APP.packets = STARTER_PACKETS.map(p => ({ ...p }));
+  }
+
+  if (APP.packets.length === 0) {
+    APP.packets = STARTER_PACKETS.map(p => ({ ...p }));
+    savePacketsToStorage();
+  }
+  if (!APP.selectedPacketId || !APP.packets.find(p => p.id === APP.selectedPacketId)) {
+    APP.selectedPacketId = APP.packets[0].id;
+  }
+}
+
+function savePacketsToStorage() {
+  try {
+    localStorage.setItem(STORAGE_KEY_PACKETS, JSON.stringify(APP.packets));
+  } catch (err) {
+    console.warn('Failed saving packets to localStorage:', err);
+  }
+}
+
+function getPacketQuestionCount(pkt) {
+  return parseQuestionsText(pkt ? pkt.questionsText : '').valid.length;
+}
+
+function updateLivePacketCounter() {
+  const { valid, invalid } = parseQuestionsText(DOM.packetTextarea.value);
+  DOM.validCountBadge.textContent = valid.length + (valid.length === 1 ? ' valid question' : ' valid questions');
+  if (invalid > 0) {
+    DOM.invalidCountBadge.style.display = 'inline-block';
+    DOM.invalidCountBadge.textContent = invalid + ' incomplete line' + (invalid === 1 ? '' : 's');
+  } else {
+    DOM.invalidCountBadge.style.display = 'none';
+  }
+}
+
+function renderManagerPacketList() {
+  DOM.managerPacketList.innerHTML = '';
+  for (let i = 0; i < APP.packets.length; i++) {
+    const pkt = APP.packets[i];
+    const count = getPacketQuestionCount(pkt);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'packet-item' + (pkt.id === APP.managerSelectedId ? ' active' : '');
+    const nameEl = document.createElement('div');
+    nameEl.className = 'packet-item-name';
+    nameEl.textContent = pkt.name;
+    const countEl = document.createElement('div');
+    countEl.className = 'packet-item-count';
+    countEl.textContent = count + (count === 1 ? ' question' : ' questions');
+    btn.appendChild(nameEl);
+    btn.appendChild(countEl);
+    btn.addEventListener('click', () => selectManagerPacket(pkt.id));
+    DOM.managerPacketList.appendChild(btn);
+  }
+}
+
+function selectManagerPacket(id) {
+  APP.managerSelectedId = id;
+  const pkt = APP.packets.find(p => p.id === id);
+  if (pkt) {
+    DOM.packetNameInput.value = pkt.name;
+    DOM.packetTextarea.value = pkt.questionsText;
+  } else {
+    DOM.packetNameInput.value = '';
+    DOM.packetTextarea.value = '';
+  }
+  DOM.packetSaveToast.textContent = '';
+  updateLivePacketCounter();
+  renderManagerPacketList();
+}
+
+function openPacketsModal() {
+  if (!APP.managerSelectedId || !APP.packets.find(p => p.id === APP.managerSelectedId)) {
+    APP.managerSelectedId = APP.packets[0] ? APP.packets[0].id : null;
+  }
+  selectManagerPacket(APP.managerSelectedId);
+  showOverlay('packetsModal');
+}
+
+function createNewPacket() {
+  const newPkt = {
+    id: 'pkt-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+    name: 'Untitled Packet',
+    questionsText: 'Sample Question? | Correct Answer | Wrong 1 | Wrong 2 | Wrong 3'
+  };
+  APP.packets.push(newPkt);
+  savePacketsToStorage();
+  selectManagerPacket(newPkt.id);
+  DOM.packetNameInput.focus();
+  DOM.packetNameInput.select();
+}
+
+function saveCurrentPacket() {
+  const name = DOM.packetNameInput.value.trim();
+  const text = DOM.packetTextarea.value;
+  if (!name) {
+    DOM.packetSaveToast.style.color = '#ff8e80';
+    DOM.packetSaveToast.textContent = 'Enter a packet name first!';
+    return;
+  }
+  const { valid } = parseQuestionsText(text);
+  if (valid.length === 0) {
+    DOM.packetSaveToast.style.color = '#ff8e80';
+    DOM.packetSaveToast.textContent = 'Add at least 1 valid question line.';
+    return;
+  }
+
+  let pkt = APP.packets.find(p => p.id === APP.managerSelectedId);
+  if (!pkt) {
+    pkt = { id: 'pkt-' + Date.now(), name, questionsText: text };
+    APP.packets.push(pkt);
+    APP.managerSelectedId = pkt.id;
+  } else {
+    pkt.name = name;
+    pkt.questionsText = text;
+  }
+  APP.selectedPacketId = pkt.id;
+  savePacketsToStorage();
+  renderManagerPacketList();
+  DOM.packetSaveToast.style.color = '#8af0a7';
+  DOM.packetSaveToast.textContent = 'Saved "' + name + '" (' + valid.length + ' Qs)';
+  playUiClick();
+}
+
+function deleteCurrentPacket() {
+  if (APP.packets.length <= 1) {
+    DOM.packetSaveToast.style.color = '#ff8e80';
+    DOM.packetSaveToast.textContent = 'Keep at least 1 packet.';
+    return;
+  }
+  const idx = APP.packets.findIndex(p => p.id === APP.managerSelectedId);
+  if (idx === -1) return;
+  APP.packets.splice(idx, 1);
+  savePacketsToStorage();
+  const next = APP.packets[Math.max(0, idx - 1)];
+  APP.managerSelectedId = next.id;
+  if (APP.selectedPacketId !== next.id && !APP.packets.find(p => p.id === APP.selectedPacketId)) {
+    APP.selectedPacketId = next.id;
+  }
+  selectManagerPacket(next.id);
+  DOM.packetSaveToast.style.color = '#f2c161';
+  DOM.packetSaveToast.textContent = 'Packet deleted.';
+}
+
+function openSelectModal(mode) {
+  APP.selectModalMode = mode;
+  DOM.selectModalTitle.textContent = mode === 'host' ? 'Host 1v1 — Pick Quiz Packet' : 'Single Player — Pick Quiz Packet';
+  DOM.btnConfirmPacketStart.textContent = mode === 'host' ? 'Create Room' : 'Start Match';
+  renderSelectPacketList();
+  showOverlay('selectModal');
+}
+
+function renderSelectPacketList() {
+  DOM.selectPacketList.innerHTML = '';
+  for (let i = 0; i < APP.packets.length; i++) {
+    const pkt = APP.packets[i];
+    const count = getPacketQuestionCount(pkt);
+    const row = document.createElement('div');
+    row.className = 'packet-choice' + (pkt.id === APP.selectedPacketId ? ' selected' : '');
+    const nm = document.createElement('div');
+    nm.className = 'packet-choice-name';
+    nm.textContent = pkt.name;
+    const ct = document.createElement('div');
+    ct.className = 'packet-choice-count';
+    ct.textContent = count + (count === 1 ? ' question' : ' questions');
+    row.appendChild(nm);
+    row.appendChild(ct);
+    row.addEventListener('click', () => {
+      APP.selectedPacketId = pkt.id;
+      renderSelectPacketList();
+      playUiClick();
+    });
+    DOM.selectPacketList.appendChild(row);
+  }
+}
+
+// =============================================================================
+// 4. PROCEDURAL WEB AUDIO ENGINE
+// =============================================================================
+
+function ensureAudio() {
+  if (!AUDIO.ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    AUDIO.ctx = new AC();
+    const len = AUDIO.ctx.sampleRate * 1.6;
+    const buf = AUDIO.ctx.createBuffer(1, len, AUDIO.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    AUDIO.noiseBuffer = buf;
+  }
+  if (AUDIO.ctx.state === 'suspended') {
+    AUDIO.ctx.resume().catch(() => {});
+  }
+  return AUDIO.ctx;
+}
+
+function playUiClick() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(620, now);
+  osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+  gain.gain.setValueAtTime(0.08, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.055);
+}
+
+function playScopeToggle(isOpening) {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(isOpening ? 280 : 420, now);
+  osc.frequency.exponentialRampToValueAtTime(isOpening ? 520 : 190, now + 0.055);
+  gain.gain.setValueAtTime(0.06, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.065);
+}
+
+function playSniperCrack(isOpponent) {
+  const ctx = ensureAudio();
+  if (!ctx || !AUDIO.noiseBuffer) return;
+  const now = ctx.currentTime;
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(isOpponent ? 0.24 : 0.72, now);
+
+  if (isOpponent && ctx.createStereoPanner) {
+    const pan = ctx.createStereoPanner();
+    pan.pan.setValueAtTime(0.72, now);
+    master.connect(pan);
+    pan.connect(ctx.destination);
+  } else {
+    master.connect(ctx.destination);
+  }
+
+  // Sharp supersonic crack
+  const crack = ctx.createBufferSource();
+  crack.buffer = AUDIO.noiseBuffer;
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'bandpass';
+  hp.frequency.setValueAtTime(isOpponent ? 900 : 1950, now);
+  hp.Q.setValueAtTime(0.85, now);
+  const cGain = ctx.createGain();
+  cGain.gain.setValueAtTime(1.15, now);
+  cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+  crack.connect(hp);
+  hp.connect(cGain);
+  cGain.connect(master);
+  crack.start(now);
+  crack.stop(now + 0.16);
+
+  // Low heavy thump
+  const boom = ctx.createOscillator();
+  boom.type = 'sawtooth';
+  boom.frequency.setValueAtTime(isOpponent ? 110 : 145, now);
+  boom.frequency.exponentialRampToValueAtTime(34, now + 0.22);
+  const bLp = ctx.createBiquadFilter();
+  bLp.type = 'lowpass';
+  bLp.frequency.setValueAtTime(240, now);
+  const bGain = ctx.createGain();
+  bGain.gain.setValueAtTime(0.75, now);
+  bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+  boom.connect(bLp);
+  bLp.connect(bGain);
+  bGain.connect(master);
+  boom.start(now);
+  boom.stop(now + 0.28);
+
+  // Canyon echo tail
+  const echo = ctx.createBufferSource();
+  echo.buffer = AUDIO.noiseBuffer;
+  const eLp = ctx.createBiquadFilter();
+  eLp.type = 'lowpass';
+  eLp.frequency.setValueAtTime(isOpponent ? 500 : 880, now + 0.08);
+  eLp.frequency.exponentialRampToValueAtTime(220, now + 1.05);
+  const eGain = ctx.createGain();
+  eGain.gain.setValueAtTime(0.001, now);
+  eGain.gain.linearRampToValueAtTime(0.28, now + 0.11);
+  eGain.gain.exponentialRampToValueAtTime(0.001, now + 1.12);
+  echo.connect(eLp);
+  eLp.connect(eGain);
+  eGain.connect(master);
+  echo.start(now);
+  echo.stop(now + 1.18);
+
+  // Bolt-action metallic cycle for local shooter
+  if (!isOpponent) {
+    const boltOffsets = [0.22, 0.34, 0.49];
+    const boltFreqs = [1350, 780, 1620];
+    for (let i = 0; i < boltOffsets.length; i++) {
+      const t = now + boltOffsets[i];
+      const bSrc = ctx.createBufferSource();
+      bSrc.buffer = AUDIO.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(boltFreqs[i], t);
+      bp.Q.setValueAtTime(6.0, t);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.18, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+      bSrc.connect(bp);
+      bp.connect(g);
+      g.connect(ctx.destination);
+      bSrc.start(t);
+      bSrc.stop(t + 0.05);
+    }
+  }
+}
+
+function playCorrectChime(streak) {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const boost = Math.min(streak - 1, 6) * 0.05;
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  for (let i = 0; i < notes.length; i++) {
+    const t = now + i * 0.055;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(notes[i] * (1 + boost), t);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.14, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.3);
+  }
+}
+
+function playWrongBuzzer() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const freqs = [165, 130];
+  for (let i = 0; i < freqs.length; i++) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freqs[i], now + i * 0.06);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(520, now);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.16, now + i * 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    osc.connect(lp);
+    lp.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + i * 0.06);
+    osc.stop(now + 0.38);
+  }
+}
+
+function playCountdownBeep(isGo) {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = isGo ? 'triangle' : 'sine';
+  osc.frequency.setValueAtTime(isGo ? 880 : 440, now);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.16, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.42 : 0.18));
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + (isGo ? 0.45 : 0.2));
+}
+
+// =============================================================================
+// 5. PROCEDURAL TEXTURES FOR WESTERN WASTELAND & ANSWER SIGNS
+// =============================================================================
+
+function createCrackedEarthTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Warm sun-baked desert base
+  ctx.fillStyle = '#c48349';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle dusty color patches
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const r = 10 + Math.random() * 44;
+    const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
+    const shade = Math.random() > 0.5 ? 'rgba(155, 92, 46, 0.16)' : 'rgba(224, 174, 112, 0.16)';
+    grad.addColorStop(0, shade);
+    grad.addColorStop(1, 'rgba(196, 131, 73, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Dry earth cracks
+  ctx.strokeStyle = 'rgba(72, 36, 16, 0.44)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 95; i++) {
+    let x = Math.random() * 512;
+    let y = Math.random() * 512;
+    ctx.lineWidth = 0.8 + Math.random() * 1.9;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    const segs = 3 + Math.floor(Math.random() * 5);
+    for (let s = 0; s < segs; s++) {
+      x += (Math.random() - 0.5) * 44;
+      y += (Math.random() - 0.5) * 44;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  // Tiny pebbles & grit
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(78, 42, 20, 0.35)' : 'rgba(244, 210, 164, 0.35)';
+    const sz = 1 + Math.random() * 2.2;
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, sz, sz);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(28, 34);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createWoodTexture(baseColor, grainColor) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = baseColor || '#704526';
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 70; i++) {
+    ctx.strokeStyle = grainColor || 'rgba(38, 20, 8, 0.32)';
+    ctx.lineWidth = 1 + Math.random() * 2.5;
+    const y = Math.random() * 256;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(85, y + (Math.random() - 0.5) * 14, 170, y + (Math.random() - 0.5) * 14, 256, y);
+    ctx.stroke();
+  }
+  // Plank seam lines
+  ctx.strokeStyle = 'rgba(24, 12, 5, 0.55)';
+  ctx.lineWidth = 2;
+  for (let y = 64; y < 256; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createMesaTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const bands = ['#8f4324', '#a8532c', '#7a351c', '#bc6938', '#964725', '#6e2e18', '#b55e31'];
+  let y = 0;
+  while (y < 256) {
+    const h = 10 + Math.random() * 26;
+    ctx.fillStyle = bands[Math.floor(Math.random() * bands.length)];
+    ctx.fillRect(0, y, 256, h);
+    ctx.fillStyle = 'rgba(42, 16, 6, 0.2)';
+    ctx.fillRect(0, y + h - 2, 256, 2);
+    y += h;
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSignTexture(answerText) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 224;
+  const ctx = canvas.getContext('2d');
+
+  // Outer dark wooden frame
+  ctx.fillStyle = '#3b2010';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Inner sun-bleached high-contrast parchment plank
+  const grad = ctx.createLinearGradient(0, 14, 0, canvas.height - 14);
+  grad.addColorStop(0, '#fff4da');
+  grad.addColorStop(0.5, '#f5e0b8');
+  grad.addColorStop(1, '#e6c893');
+  ctx.fillStyle = grad;
+  ctx.fillRect(14, 14, canvas.width - 28, canvas.height - 28);
+
+  // Subtle wood grain streaks on plank
+  ctx.strokeStyle = 'rgba(130, 82, 34, 0.13)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 16; i++) {
+    const yy = 22 + Math.random() * 180;
+    ctx.beginPath();
+    ctx.moveTo(16, yy);
+    ctx.lineTo(canvas.width - 16, yy + (Math.random() - 0.5) * 6);
+    ctx.stroke();
+  }
+
+  // Inner dark espresso border line
+  ctx.strokeStyle = '#4e2913';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(20, 20, canvas.width - 40, canvas.height - 40);
+
+  // Corner iron nail heads
+  const nails = [[36, 36], [canvas.width - 36, 36], [36, canvas.height - 36], [canvas.width - 36, canvas.height - 36]];
+  ctx.fillStyle = '#2c1d14';
+  for (let i = 0; i < nails.length; i++) {
+    ctx.beginPath();
+    ctx.arc(nails[i][0], nails[i][1], 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Crisp bold auto-fitted answer text
+  const text = String(answerText || '').trim();
+  const maxW = canvas.width - 96;
+  let fontSize = text.length > 26 ? 50 : text.length > 18 ? 60 : text.length > 11 ? 74 : 92;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#190c05';
+
+  // Try single line first, else wrap to 2 lines
+  ctx.font = '800 ' + fontSize + 'px "Barlow Condensed", "Arial Narrow", Arial, sans-serif';
+  if (ctx.measureText(text).width <= maxW) {
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 4);
+  } else {
+    const words = text.split(/\s+/);
+    let lines = [];
+    if (words.length >= 2) {
+      let bestSplit = 1;
+      let bestDiff = Infinity;
+      for (let s = 1; s < words.length; s++) {
+        const a = words.slice(0, s).join(' ').length;
+        const b = words.slice(s).join(' ').length;
+        if (Math.abs(a - b) < bestDiff) {
+          bestDiff = Math.abs(a - b);
+          bestSplit = s;
+        }
+      }
+      lines = [words.slice(0, bestSplit).join(' '), words.slice(bestSplit).join(' ')];
+    } else {
+      lines = [text];
+    }
+
+    fontSize = lines.length === 2 ? 62 : 52;
+    while (fontSize > 28) {
+      ctx.font = '800 ' + fontSize + 'px "Barlow Condensed", "Arial Narrow", Arial, sans-serif';
+      const fits = lines.every(l => ctx.measureText(l).width <= maxW);
+      if (fits) break;
+      fontSize -= 3;
+    }
+
+    if (lines.length === 1) {
+      ctx.fillText(lines[0], canvas.width / 2, canvas.height / 2 + 4);
+    } else {
+      const lh = fontSize * 1.06;
+      ctx.fillText(lines[0], canvas.width / 2, canvas.height / 2 - lh * 0.48 + 3);
+      ctx.fillText(lines[1], canvas.width / 2, canvas.height / 2 + lh * 0.52 + 3);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSkyTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 16;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0.0, '#3e4761');
+  grad.addColorStop(0.24, '#8e5a49');
+  grad.addColorStop(0.45, '#d6783a');
+  grad.addColorStop(0.56, '#f2a855');
+  grad.addColorStop(0.64, '#f7c97e');
+  grad.addColorStop(1.0, '#c27b43');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 16, 512);
+  const tex = new THREE.CanvasTexture(canvas);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createMuzzleFlashTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+  g.addColorStop(0, 'rgba(255, 255, 230, 1)');
+  g.addColorStop(0.35, 'rgba(255, 195, 70, 0.92)');
+  g.addColorStop(0.7, 'rgba(255, 100, 20, 0.35)');
+  g.addColorStop(1, 'rgba(255, 60, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// =============================================================================
+// 6. THREE.JS SCENE: WASTELAND, LANES, BOOTHS, OPPONENT, SNIPER VIEWMODEL
+// =============================================================================
+
+function initScene() {
+  const renderer = new THREE.WebGLRenderer({ canvas: DOM.gameCanvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0xdc8d4d, 0.0036);
+
+  const camera = new THREE.PerspectiveCamera(CFG.hipFov, window.innerWidth / window.innerHeight, 0.08, 650);
+  camera.rotation.order = 'YXZ';
+  camera.position.set(CFG.laneLeftX, CFG.eyeY, CFG.boothZ);
+  scene.add(camera);
+
+  WORLD.renderer = renderer;
+  WORLD.scene = scene;
+  WORLD.camera = camera;
+  WORLD.raycaster = new THREE.Raycaster();
+
+  // Shared materials & textures
+  WORLD.sharedWoodMat = new THREE.MeshStandardMaterial({
+    map: createWoodTexture('#734625', 'rgba(34, 17, 7, 0.36)'),
+    roughness: 0.9,
+    metalness: 0.03
+  });
+  WORLD.sharedTwigMat = new THREE.MeshStandardMaterial({
+    color: 0x6f4a28,
+    roughness: 0.95,
+    metalness: 0.02
+  });
+  WORLD.sharedDustMat = new THREE.MeshBasicMaterial({
+    color: 0xe6ad70,
+    transparent: true,
+    opacity: 0.72
+  });
+  WORLD.sharedSignBackMat = new THREE.MeshStandardMaterial({
+    color: 0x3b2010,
+    roughness: 0.92
+  });
+  WORLD.sharedHitSphereMat = new THREE.MeshBasicMaterial({
+    visible: false
+  });
+
+  // Sky dome
+  const skyGeo = new THREE.SphereGeometry(520, 24, 18);
+  const skyMat = new THREE.MeshBasicMaterial({ map: createSkyTexture(), side: THREE.BackSide, fog: false });
+  scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+  // Glowing low desert sun
+  const sunDisc = new THREE.Mesh(
+    new THREE.SphereGeometry(18, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffebb8, fog: false })
+  );
+  sunDisc.position.set(-140, 88, -360);
+  scene.add(sunDisc);
+
+  // Warm Western Lighting
+  const hemi = new THREE.HemisphereLight(0xffcb8c, 0x7d4623, 0.85);
+  scene.add(hemi);
+
+  const sunLight = new THREE.DirectionalLight(0xffdfb0, 1.85);
+  sunLight.position.set(-90, 85, -140);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048;
+  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.near = 15;
+  sunLight.shadow.camera.far = 360;
+  sunLight.shadow.camera.left = -95;
+  sunLight.shadow.camera.right = 95;
+  sunLight.shadow.camera.top = 95;
+  sunLight.shadow.camera.bottom = -120;
+  sunLight.shadow.bias = -0.0005;
+  scene.add(sunLight);
+
+  // Subtle rim light from behind player so booth wood and rifle pop crisply
+  const fillLight = new THREE.DirectionalLight(0xffc98f, 0.45);
+  fillLight.position.set(18, 22, 24);
+  scene.add(fillLight);
+
+  buildGround();
+  buildMesasAndScrub();
+  buildRangeFenceAndBooths();
+  buildOpponentAvatar();
+  buildSniperViewmodel();
+  buildDustMotes();
+  spawnAmbientMenuTumbleweeds();
+
+  WORLD.clockLast = performance.now();
+  window.addEventListener('resize', onResize);
+  requestAnimationFrame(animate);
+}
+
+function buildGround() {
+  const groundTex = createCrackedEarthTexture();
+  const geo = new THREE.PlaneGeometry(600, 620, 48, 48);
+  geo.rotateX(-Math.PI / 2);
+
+  // Gently undulate outer edges while keeping lanes crisp & flat
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const distFromRange = Math.max(0, Math.abs(x) - 29);
+    const backRise = z < -180 ? Math.min((-z - 180) * 0.08, 12) : 0;
+    const wave = Math.sin(x * 0.04) * Math.cos(z * 0.03) * Math.min(distFromRange * 0.14, 5.5);
+    pos.setY(i, wave + backRise);
+  }
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: groundTex,
+    roughness: 0.96,
+    metalness: 0.0
+  });
+  const ground = new THREE.Mesh(geo, mat);
+  ground.position.set(0, 0, -110);
+  ground.receiveShadow = true;
+  WORLD.scene.add(ground);
+  WORLD.groundMesh = ground;
+}
+
+function buildMesasAndScrub() {
+  const mesaMat = new THREE.MeshStandardMaterial({
+    map: createMesaTexture(),
+    roughness: 0.95,
+    metalness: 0.02
+  });
+
+  const mesaConfigs = [
+    { x: -130, z: -265, rTop: 26, rBot: 48, h: 46 },
+    { x: -42, z: -290, rTop: 34, rBot: 58, h: 52 },
+    { x: 52, z: -280, rTop: 28, rBot: 52, h: 44 },
+    { x: 145, z: -250, rTop: 32, rBot: 56, h: 50 },
+    { x: -165, z: -160, rTop: 22, rBot: 40, h: 38 },
+    { x: 170, z: -145, rTop: 25, rBot: 44, h: 40 },
+    { x: -125, z: -70, rTop: 18, rBot: 34, h: 28 },
+    { x: 128, z: -62, rTop: 20, rBot: 36, h: 31 },
+    { x: -10, z: -320, rTop: 48, rBot: 74, h: 60 },
+    { x: 105, z: -315, rTop: 40, rBot: 64, h: 54 }
+  ];
+
+  for (let i = 0; i < mesaConfigs.length; i++) {
+    const m = mesaConfigs[i];
+    const geo = new THREE.CylinderGeometry(m.rTop, m.rBot, m.h, 9);
+    const mesh = new THREE.Mesh(geo, mesaMat);
+    mesh.position.set(m.x, m.h * 0.45, m.z);
+    mesh.rotation.y = i * 0.9;
+    mesh.receiveShadow = true;
+    WORLD.scene.add(mesh);
+
+    // Flat cap rim
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(m.rTop * 1.03, m.rTop * 0.98, 2.5, 9), mesaMat);
+    cap.position.set(m.x, m.h * 0.91, m.z);
+    cap.rotation.y = i * 0.9;
+    WORLD.scene.add(cap);
+  }
+
+  // Distance marker posts along outer lane edges (60m, 80m, 100m, 120m, 140m)
+  const markerMat = new THREE.MeshStandardMaterial({ color: 0x4b2a15, roughness: 0.92 });
+  for (let dist = 60; dist <= 140; dist += 20) {
+    const tex = createDistanceMarkerTexture(dist + 'm');
+    const plateMat = new THREE.MeshBasicMaterial({ map: tex });
+    const xs = [-24.5, 24.5];
+    for (let j = 0; j < xs.length; j++) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.0, 0.35), markerMat);
+      post.position.set(xs[j], 1.5, -dist);
+      post.castShadow = true;
+      WORLD.scene.add(post);
+
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.0), plateMat);
+      sign.position.set(xs[j], 2.7, -dist + 0.22);
+      WORLD.scene.add(sign);
+    }
+  }
+
+  // Dead scrub bushes & rocks scattered along flanks
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0x5c462a, roughness: 0.95 });
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x8f5b38, roughness: 0.93 });
+  for (let i = 0; i < 65; i++) {
+    const side = Math.random() > 0.5 ? 1 : -1;
+    const x = side * (25 + Math.random() * 68);
+    const z = -12 - Math.random() * 195;
+
+    const bush = new THREE.Group();
+    const branches = 3 + Math.floor(Math.random() * 3);
+    for (let b = 0; b < branches; b++) {
+      const twig = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.14, 1.2 + Math.random() * 1.1, 5), bushMat);
+      twig.position.set((Math.random() - 0.5) * 0.6, 0.55, (Math.random() - 0.5) * 0.6);
+      twig.rotation.set((Math.random() - 0.5) * 0.9, Math.random() * Math.PI, (Math.random() - 0.5) * 0.9);
+      bush.add(twig);
+    }
+    bush.position.set(x, 0, z);
+    WORLD.scene.add(bush);
+
+    if (i % 2 === 0) {
+      const r = 0.55 + Math.random() * 1.35;
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMat);
+      rock.position.set(x + (Math.random() - 0.5) * 6, r * 0.32, z + (Math.random() - 0.5) * 5);
+      rock.scale.set(1.2, 0.62, 1.0);
+      rock.rotation.set(Math.random(), Math.random(), 0);
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      WORLD.scene.add(rock);
+    }
+  }
+
+  // Saguaro cactus silhouettes in outer desert
+  const cactusMat = new THREE.MeshStandardMaterial({ color: 0x526137, roughness: 0.9 });
+  const cactiPos = [
+    [-34, -48], [36, -68], [-44, -108], [40, -124], [-32, -155], [46, -172], [-58, -82], [58, -90]
+  ];
+  for (let i = 0; i < cactiPos.length; i++) {
+    const cg = new THREE.Group();
+    const h = 5 + Math.random() * 3.5;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, h, 8), cactusMat);
+    trunk.position.y = h / 2;
+    trunk.castShadow = true;
+    cg.add(trunk);
+
+    const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.35, 2.2, 7), cactusMat);
+    armL.position.set(-0.95, h * 0.56, 0);
+    armL.rotation.z = Math.PI * 0.12;
+    cg.add(armL);
+    const armLJ = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, 1.3, 7), cactusMat);
+    armLJ.position.set(-0.55, h * 0.44, 0);
+    armLJ.rotation.z = Math.PI * 0.48;
+    cg.add(armLJ);
+
+    const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.35, 1.9, 7), cactusMat);
+    armR.position.set(0.9, h * 0.65, 0);
+    armR.rotation.z = -Math.PI * 0.1;
+    cg.add(armR);
+    const armRJ = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, 1.2, 7), cactusMat);
+    armRJ.position.set(0.5, h * 0.54, 0);
+    armRJ.rotation.z = -Math.PI * 0.48;
+    cg.add(armRJ);
+
+    cg.position.set(cactiPos[i][0], 0, cactiPos[i][1]);
+    cg.rotation.y = (i * 0.7) % Math.PI;
+    WORLD.scene.add(cg);
+  }
+}
+
+function createDistanceMarkerTexture(label) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 192;
+  canvas.height = 80;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#3b2010';
+  ctx.fillRect(0, 0, 192, 80);
+  ctx.fillStyle = '#e7c994';
+  ctx.fillRect(6, 6, 180, 68);
+  ctx.fillStyle = '#261208';
+  ctx.font = '800 44px "Barlow Condensed", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 96, 42);
+  const tex = new THREE.CanvasTexture(canvas);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildWoodenBooth(centerX, labelText) {
+  const group = new THREE.Group();
+  const darkWood = new THREE.MeshStandardMaterial({
+    map: createWoodTexture('#4c2b15', 'rgba(20, 10, 4, 0.45)'),
+    roughness: 0.92
+  });
+  const plankWood = WORLD.sharedWoodMat;
+
+  const w = 15.6;
+  const d = 6.2;
+  const h = CFG.boothDeckY;
+
+  // Support stilts
+  const legXs = [-w * 0.46, 0, w * 0.46];
+  const legZs = [-d * 0.44, d * 0.44];
+  for (let i = 0; i < legXs.length; i++) {
+    for (let j = 0; j < legZs.length; j++) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.45, h + 0.1, 0.45), darkWood);
+      leg.position.set(legXs[i], h * 0.5, legZs[j]);
+      leg.castShadow = true;
+      leg.receiveShadow = true;
+      group.add(leg);
+    }
+  }
+
+  // Deck floor
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.32, d), plankWood);
+  deck.position.set(0, h, 0);
+  deck.receiveShadow = true;
+  deck.castShadow = true;
+  group.add(deck);
+
+  // Roof canopy pillars
+  const roofH = 3.85;
+  const pillarXs = [-w * 0.46, w * 0.46];
+  for (let i = 0; i < pillarXs.length; i++) {
+    for (let j = 0; j < legZs.length; j++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.32, roofH, 0.32), darkWood);
+      p.position.set(pillarXs[i], h + roofH * 0.5, legZs[j]);
+      p.castShadow = true;
+      group.add(p);
+    }
+  }
+
+  // Slanted wooden roof
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 1.4, 0.24, d + 1.6), darkWood);
+  roof.position.set(0, h + roofH + 0.12, -0.15);
+  roof.rotation.x = 0.08;
+  roof.castShadow = true;
+  roof.receiveShadow = true;
+  group.add(roof);
+
+  // Front shooting parapet / resting ledge
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 1.02, 0.34), plankWood);
+  wall.position.set(0, h + 0.58, -d * 0.44);
+  wall.castShadow = true;
+  wall.receiveShadow = true;
+  group.add(wall);
+
+  const ledge = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.14, 0.92), darkWood);
+  ledge.position.set(0, h + 1.12, -d * 0.44);
+  ledge.castShadow = true;
+  group.add(ledge);
+
+  // Side railing beams
+  for (let s = -1; s <= 1; s += 2) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, d), darkWood);
+    rail.position.set(s * w * 0.46, h + 1.05, 0);
+    group.add(rail);
+  }
+
+  // Subtle sandbags on shooting ledge for western sniper atmosphere
+  const bagMat = new THREE.MeshStandardMaterial({ color: 0xb7966b, roughness: 0.98 });
+  for (let b = -1; b <= 1; b++) {
+    const bag = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), bagMat);
+    bag.scale.set(1.5, 0.42, 0.85);
+    bag.position.set(b * 0.85 + 2.8, h + 1.24, -d * 0.44);
+    group.add(bag);
+  }
+
+  // Hanging lane sign on front edge
+  if (labelText) {
+    const sCanvas = document.createElement('canvas');
+    sCanvas.width = 512;
+    sCanvas.height = 96;
+    const sCtx = sCanvas.getContext('2d');
+    sCtx.fillStyle = '#2d180b';
+    sCtx.fillRect(0, 0, 512, 96);
+    sCtx.strokeStyle = '#d99b38';
+    sCtx.lineWidth = 6;
+    sCtx.strokeRect(5, 5, 502, 86);
+    sCtx.fillStyle = '#ffe5b4';
+    sCtx.font = '800 44px "Barlow Condensed", sans-serif';
+    sCtx.textAlign = 'center';
+    sCtx.textBaseline = 'middle';
+    sCtx.fillText(labelText, 256, 50);
+    const sTex = new THREE.CanvasTexture(sCanvas);
+    if (THREE.SRGBColorSpace) sTex.colorSpace = THREE.SRGBColorSpace;
+    const sBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.98), new THREE.MeshBasicMaterial({ map: sTex }));
+    sBoard.position.set(0, h + roofH + 0.05, -d * 0.49);
+    sBoard.rotation.y = 0;
+    group.add(sBoard);
+  }
+
+  group.position.set(centerX, 0, CFG.boothZ);
+  WORLD.scene.add(group);
+}
+
+function buildRangeFenceAndBooths() {
+  buildWoodenBooth(CFG.laneLeftX, 'LANE 1 • DEADEYE');
+  buildWoodenBooth(CFG.laneRightX, 'LANE 2 • CHALLENGER');
+
+  // Rustic center wooden divider fence extending far downrange (x = 0)
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x5c371c, roughness: 0.95 });
+  const railGeo = new THREE.BoxGeometry(0.14, 0.2, 8.2);
+  const postGeo = new THREE.BoxGeometry(0.32, 2.5, 0.32);
+
+  for (let z = 3; z >= -165; z -= 8) {
+    const post = new THREE.Mesh(postGeo, postMat);
+    post.position.set(0, 1.25, z);
+    post.castShadow = true;
+    post.receiveShadow = true;
+    WORLD.scene.add(post);
+
+    if (z > -165) {
+      const rTop = new THREE.Mesh(railGeo, postMat);
+      rTop.position.set(0, 2.0, z - 4);
+      rTop.rotation.y = Math.PI / 2;
+      rTop.castShadow = true;
+      WORLD.scene.add(rTop);
+
+      const rBot = new THREE.Mesh(railGeo, postMat);
+      rBot.position.set(0, 1.0, z - 4);
+      rBot.rotation.y = Math.PI / 2;
+      rBot.castShadow = true;
+      WORLD.scene.add(rBot);
+    }
+  }
+
+  // Outer wing fences along x = -23.5 and x = +23.5 for framing
+  const outerXs = [-23.5, 23.5];
+  for (let s = 0; s < outerXs.length; s++) {
+    const ox = outerXs[s];
+    for (let z = 0; z >= -155; z -= 16) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.8, 0.28), postMat);
+      post.position.set(ox, 0.9, z);
+      WORLD.scene.add(post);
+      if (z > -155) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 16.2), postMat);
+        rail.position.set(ox, 1.35, z - 8);
+        rail.rotation.y = Math.PI / 2;
+        WORLD.scene.add(rail);
+      }
+    }
+  }
+}
+
+function buildOpponentAvatar() {
+  const g = new THREE.Group();
+  const coatMat = new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.9 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xa43828, roughness: 0.85 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a074, roughness: 0.75 });
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0x26160c, roughness: 0.92 });
+  const bandMat = new THREE.MeshStandardMaterial({ color: 0xd99b38, roughness: 0.5, metalness: 0.35 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x2e3136, roughness: 0.35, metalness: 0.82 });
+  const stockMat = new THREE.MeshStandardMaterial({ color: 0x6b3818, roughness: 0.75 });
+
+  // Boots / legs
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.86, 0.26), hatMat);
+  legL.position.set(-0.2, 0.43, 0);
+  g.add(legL);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.86, 0.26), hatMat);
+  legR.position.set(0.2, 0.43, 0);
+  g.add(legR);
+
+  // Duster torso + red bandana
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.92, 0.42), coatMat);
+  torso.position.set(0, 1.3, 0);
+  torso.castShadow = true;
+  g.add(torso);
+
+  const bandana = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.36, 4), shirtMat);
+  bandana.position.set(0, 1.66, -0.2);
+  bandana.rotation.x = Math.PI;
+  bandana.rotation.y = Math.PI / 4;
+  g.add(bandana);
+
+  // Head
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), skinMat);
+  head.position.set(0, 1.98, 0);
+  head.castShadow = true;
+  g.add(head);
+
+  // Western Stetson Hat
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.58, 0.06, 16), hatMat);
+  brim.position.set(0, 2.15, 0);
+  brim.scale.set(1.0, 1.0, 1.18);
+  brim.castShadow = true;
+  g.add(brim);
+
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.26, 0.3, 12), hatMat);
+  crown.position.set(0, 2.31, 0);
+  g.add(crown);
+
+  const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.27, 0.06, 12), bandMat);
+  hatBand.position.set(0, 2.2, 0);
+  g.add(hatBand);
+
+  // Aiming arms & long western sniper rifle pivot
+  const pivot = new THREE.Group();
+  pivot.position.set(0.28, 1.56, -0.1);
+
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.72), coatMat);
+  armR.position.set(0.06, -0.08, -0.28);
+  pivot.add(armR);
+
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.17, 0.92), coatMat);
+  armL.position.set(-0.22, -0.11, -0.45);
+  armL.rotation.y = 0.28;
+  pivot.add(armL);
+
+  const rStock = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 1.1), stockMat);
+  rStock.position.set(0, -0.02, -0.48);
+  pivot.add(rStock);
+
+  const rBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 1.85, 8), steelMat);
+  rBarrel.rotation.x = Math.PI / 2;
+  rBarrel.position.set(0, 0.04, -1.45);
+  pivot.add(rBarrel);
+
+  const rScope = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.56, 8), steelMat);
+  rScope.rotation.x = Math.PI / 2;
+  rScope.position.set(0, 0.13, -0.78);
+  pivot.add(rScope);
+
+  const flashMat = new THREE.SpriteMaterial({
+    map: createMuzzleFlashTexture(),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const oppFlash = new THREE.Sprite(flashMat);
+  oppFlash.scale.set(1.2, 1.2, 1);
+  oppFlash.position.set(0, 0.04, -2.42);
+  pivot.add(oppFlash);
+
+  g.add(pivot);
+  g.position.set(CFG.laneRightX, CFG.boothDeckY + 0.16, CFG.boothZ - 1.2);
+  WORLD.scene.add(g);
+
+  WORLD.oppAvatar = g;
+  WORLD.oppRiflePivot = pivot;
+  WORLD.oppMuzzleFlash = oppFlash;
+}
+
+function buildSniperViewmodel() {
+  const g = new THREE.Group();
+
+  const walnutMat = new THREE.MeshStandardMaterial({
+    color: 0x5f3016,
+    roughness: 0.62,
+    metalness: 0.06
+  });
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0x35383e,
+    roughness: 0.3,
+    metalness: 0.86
+  });
+  const darkSteelMat = new THREE.MeshStandardMaterial({
+    color: 0x1c1e22,
+    roughness: 0.38,
+    metalness: 0.8
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xd49c3a,
+    roughness: 0.32,
+    metalness: 0.88
+  });
+  const lensMat = new THREE.MeshStandardMaterial({
+    color: 0x2c4f63,
+    roughness: 0.08,
+    metalness: 0.9,
+    emissive: 0x0b1c26
+  });
+
+  // Buttstock & cheek rest
+  const stockRear = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.14, 0.34), walnutMat);
+  stockRear.position.set(0, -0.055, 0.25);
+  stockRear.rotation.x = -0.14;
+  g.add(stockRear);
+
+  const buttPlate = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.145, 0.025), brassMat);
+  buttPlate.position.set(0, -0.078, 0.42);
+  buttPlate.rotation.x = -0.14;
+  g.add(buttPlate);
+
+  // Mid stock & forend
+  const stockMid = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.095, 0.64), walnutMat);
+  stockMid.position.set(0, -0.015, -0.2);
+  g.add(stockMid);
+
+  const barrelBand = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.11, 0.032), brassMat);
+  barrelBand.position.set(0, 0.01, -0.44);
+  g.add(barrelBand);
+
+  // Steel receiver
+  const receiver = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.032, 0.26, 12), steelMat);
+  receiver.rotation.x = Math.PI / 2;
+  receiver.position.set(0, 0.038, -0.04);
+  g.add(receiver);
+
+  // Long steel barrel
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.022, 0.92, 12), darkSteelMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0.038, -0.6);
+  g.add(barrel);
+
+  // Muzzle brake / tip
+  const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.019, 0.08, 10), brassMat);
+  muzzle.rotation.x = Math.PI / 2;
+  muzzle.position.set(0, 0.038, -1.06);
+  g.add(muzzle);
+
+  // Front iron sight blade
+  const fSight = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.03, 0.022), brassMat);
+  fSight.position.set(0, 0.065, -0.99);
+  g.add(fSight);
+
+  // Bolt-action handle (animated on shot!)
+  const boltGrp = new THREE.Group();
+  boltGrp.position.set(0.022, 0.038, 0.02);
+  const boltShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.085, 8), steelMat);
+  boltShaft.rotation.z = Math.PI / 2;
+  boltShaft.position.set(0.04, -0.012, 0);
+  boltGrp.add(boltShaft);
+  const boltKnob = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), brassMat);
+  boltKnob.position.set(0.085, -0.022, 0);
+  boltGrp.add(boltKnob);
+  g.add(boltGrp);
+
+  // Mounted telescopic scope + rings + turrets
+  const mount1 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.055, 0.032), brassMat);
+  mount1.position.set(0, 0.082, -0.14);
+  g.add(mount1);
+  const mount2 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.055, 0.032), brassMat);
+  mount2.position.set(0, 0.082, 0.05);
+  g.add(mount2);
+
+  const scopeTube = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.36, 14), darkSteelMat);
+  scopeTube.rotation.x = Math.PI / 2;
+  scopeTube.position.set(0, 0.116, -0.06);
+  g.add(scopeTube);
+
+  const scopeObj = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.021, 0.09, 14), darkSteelMat);
+  scopeObj.rotation.x = Math.PI / 2;
+  scopeObj.position.set(0, 0.116, -0.26);
+  g.add(scopeObj);
+
+  const scopeEye = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.022, 0.07, 14), brassMat);
+  scopeEye.rotation.x = Math.PI / 2;
+  scopeEye.position.set(0, 0.116, 0.13);
+  g.add(scopeEye);
+
+  const scopeLens = new THREE.Mesh(new THREE.CircleGeometry(0.024, 14), lensMat);
+  scopeLens.position.set(0, 0.116, 0.167);
+  g.add(scopeLens);
+
+  const turretTop = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.024, 10), brassMat);
+  turretTop.position.set(0, 0.142, -0.05);
+  g.add(turretTop);
+
+  // Trigger guard
+  const guard = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.006, 6, 12), brassMat);
+  guard.position.set(0, -0.048, 0.04);
+  guard.rotation.y = Math.PI / 2;
+  g.add(guard);
+
+  // Muzzle flash sprite + point light
+  const flashMat = new THREE.SpriteMaterial({
+    map: createMuzzleFlashTexture(),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const mFlash = new THREE.Sprite(flashMat);
+  mFlash.scale.set(0.36, 0.36, 1);
+  mFlash.position.set(0, 0.038, -1.14);
+  g.add(mFlash);
+
+  const mLight = new THREE.PointLight(0xffbe55, 0, 12);
+  mLight.position.set(0, 0.08, -1.18);
+  g.add(mLight);
+
+  g.position.set(WORLD.rifleBasePos.x, WORLD.rifleBasePos.y, WORLD.rifleBasePos.z);
+  WORLD.camera.add(g);
+
+  WORLD.rifleGroup = g;
+  WORLD.rifleBoltGroup = boltGrp;
+  WORLD.rifleMuzzleFlash = mFlash;
+  WORLD.rifleMuzzleLight = mLight;
+}
+
+function buildDustMotes() {
+  const count = 180;
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 90;
+    positions[i * 3 + 1] = 1 + Math.random() * 16;
+    positions[i * 3 + 2] = -Math.random() * 165;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({
+    color: 0xf4cfa0,
+    size: 0.42,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false
+  });
+  const pts = new THREE.Points(geo, mat);
+  WORLD.scene.add(pts);
+  WORLD.dustParticles = pts;
+}
+
+// =============================================================================
+// 7. PROCEDURAL TUMBLEWEEDS & FLOATING HIGH-CONTRAST ANSWER SIGNS
+// =============================================================================
+
+function createTumbleweedMesh(radius) {
+  const group = new THREE.Group();
+  const twigMat = WORLD.sharedTwigMat;
+
+  // Tangled intertwined wooden rings & branch segments
+  const ringCount = 9;
+  for (let i = 0; i < ringCount; i++) {
+    const r = radius * (0.72 + Math.random() * 0.28);
+    const tube = 0.048 + Math.random() * 0.032;
+    const torus = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 5, 11), twigMat);
+    torus.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    torus.castShadow = true;
+    group.add(torus);
+  }
+
+  // Inner chaotic twig spokes
+  for (let i = 0; i < 10; i++) {
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.055, radius * 1.85, 5), twigMat);
+    cyl.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    group.add(cyl);
+  }
+
+  return group;
+}
+
+function createTargetEntity(laneCenterX, optionText, optionIndex, depthZ, isCorrect, isOpponentLane) {
+  const root = new THREE.Group();
+  const radius = 1.55;
+
+  const weed = createTumbleweedMesh(radius);
+  root.add(weed);
+
+  // Subtle vertical wooden stake/stem connecting sign to tumbleweed center
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.0, 5), WORLD.sharedWoodMat);
+  stem.position.y = radius + 0.6;
+  root.add(stem);
+
+  // Distance-compensated billboarded wooden answer sign
+  const distScale = clamp(Math.pow(depthZ / 86, 0.48), 0.92, 1.48);
+  const signW = 5.9 * distScale;
+  const signH = 1.72 * distScale;
+  const signTex = createSignTexture(optionText);
+  const signFrontMat = new THREE.MeshBasicMaterial({ map: signTex });
+  const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(signW, signH), signFrontMat);
+  signMesh.position.y = radius + 1.55 + signH * 0.48;
+  root.add(signMesh);
+
+  // Backing board thickness & hit volume locked as children of signMesh so billboarding stays aligned
+  const signBack = new THREE.Mesh(new THREE.BoxGeometry(signW + 0.14, signH + 0.14, 0.14), WORLD.sharedSignBackMat);
+  signBack.position.set(0, 0, -0.09);
+  signMesh.add(signBack);
+
+  // Generous invisible raycast hit volumes for satisfying long-range sniping
+  const hitBody = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.38, 10, 8), WORLD.sharedHitSphereMat);
+  hitBody.userData.targetIndex = optionIndex;
+  root.add(hitBody);
+
+  const hitSign = new THREE.Mesh(new THREE.BoxGeometry(signW * 1.06, signH * 1.12, 0.8), WORLD.sharedHitSphereMat);
+  hitSign.position.set(0, 0, 0);
+  hitSign.userData.targetIndex = optionIndex;
+  signMesh.add(hitSign);
+
+  const minX = laneCenterX - CFG.laneHalfWidth + 2.2;
+  const maxX = laneCenterX + CFG.laneHalfWidth - 2.2;
+  const rangeX = maxX - minX;
+
+  // Spread starting positions gently across lane
+  const baseFrac = (optionIndex + 0.5) / 4;
+  const startX = minX + rangeX * clamp(baseFrac + (Math.random() - 0.5) * 0.2, 0.08, 0.92);
+  const speed = 2.0 + Math.random() * 1.65;
+  const dir = Math.random() > 0.5 ? 1 : -1;
+
+  root.position.set(startX, radius, -depthZ);
+  root.scale.set(0.01, 0.01, 0.01); // Crisp pop-in animation!
+  WORLD.scene.add(root);
+
+  return {
+    root,
+    weed,
+    signMesh,
+    signBack,
+    signTex,
+    signFrontMat,
+    hitBody,
+    hitSign,
+    optionIndex,
+    optionText,
+    isCorrect,
+    isOpponentLane,
+    radius,
+    baseZ: -depthZ,
+    x: startX,
+    minX,
+    maxX,
+    vx: dir * speed,
+    bouncePhase: Math.random() * Math.PI * 2,
+    depthPhase: Math.random() * Math.PI * 2,
+    spawnScale: 0.01,
+    alive: true
+  };
+}
+
+function disposeTargetList(list) {
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i];
+    WORLD.scene.remove(t.root);
+    if (t.signTex) t.signTex.dispose();
+    if (t.signFrontMat) t.signFrontMat.dispose();
+    if (t.signMesh && t.signMesh.geometry) t.signMesh.geometry.dispose();
+    if (t.signBack && t.signBack.geometry) t.signBack.geometry.dispose();
+    if (t.hitBody && t.hitBody.geometry) t.hitBody.geometry.dispose();
+    if (t.hitSign && t.hitSign.geometry) t.hitSign.geometry.dispose();
+    // Dispose tumbleweed child geometries
+    t.weed.traverse(obj => {
+      if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+    });
+  }
+  list.length = 0;
+}
+
+function spawnQuestionTargetsForLane(questionObj, laneCenterX, targetList, isOpponentLane) {
+  disposeTargetList(targetList);
+  if (!questionObj) return;
+
+  // Assign each of the 4 tumbleweeds to a distinct depth band between 60 and 140 units
+  const depthBands = fisherYatesShuffle([
+    64 + Math.random() * 10,
+    85 + Math.random() * 10,
+    106 + Math.random() * 10,
+    126 + Math.random() * 12
+  ]);
+
+  for (let i = 0; i < 4; i++) {
+    const ent = createTargetEntity(
+      laneCenterX,
+      questionObj.options[i],
+      i,
+      depthBands[i],
+      i === questionObj.correctIdx,
+      isOpponentLane
+    );
+    targetList.push(ent);
+  }
+}
+
+function spawnAmbientMenuTumbleweeds() {
+  for (let i = 0; i < 6; i++) {
+    const r = 1.2 + Math.random() * 0.7;
+    const mesh = createTumbleweedMesh(r);
+    const laneX = i % 2 === 0 ? CFG.laneLeftX : CFG.laneRightX;
+    const z = -(55 + Math.random() * 88);
+    mesh.position.set(laneX + (Math.random() - 0.5) * 14, r, z);
+    WORLD.scene.add(mesh);
+    WORLD.ambientTumbleweeds.push({
+      mesh,
+      radius: r,
+      laneX,
+      vx: (Math.random() > 0.5 ? 1 : -1) * (2.2 + Math.random() * 2.2),
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+}
+
+function setAmbientTumbleweedsVisible(visible) {
+  for (let i = 0; i < WORLD.ambientTumbleweeds.length; i++) {
+    WORLD.ambientTumbleweeds[i].mesh.visible = visible;
+  }
+}
+
+// =============================================================================
+// 8. TRACERS & EXPLODING TWIG / DUST PARTICLE BURSTS
+// =============================================================================
+
+function spawnTracer(startPos, endPos, colorHex) {
+  const pts = [startPos.clone(), endPos.clone()];
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  const mat = new THREE.LineBasicMaterial({
+    color: colorHex || 0xffe49e,
+    transparent: true,
+    opacity: 0.95
+  });
+  const line = new THREE.Line(geo, mat);
+  WORLD.scene.add(line);
+  WORLD.tracers.push({ line, mat, geo, life: 0.16, maxLife: 0.16 });
+}
+
+function spawnTumbleweedExplosion(pos, isCorrect) {
+  const count = isCorrect ? 28 : 18;
+  const twigMat = isCorrect ? WORLD.sharedTwigMat : new THREE.MeshBasicMaterial({ color: 0xb83227 });
+  for (let i = 0; i < count; i++) {
+    const isDust = i % 3 === 0;
+    let mesh;
+    if (isDust) {
+      mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32 + Math.random() * 0.42, 0), WORLD.sharedDustMat);
+    } else {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1 + Math.random() * 0.08, 0.55 + Math.random() * 0.85, 0.09), twigMat);
+    }
+    mesh.position.copy(pos);
+    const vel = new THREE.Vector3(
+      (Math.random() - 0.5) * 18,
+      4.5 + Math.random() * 12,
+      (Math.random() - 0.5) * 14
+    );
+    const rotVel = new THREE.Vector3(
+      (Math.random() - 0.5) * 12,
+      (Math.random() - 0.5) * 12,
+      (Math.random() - 0.5) * 12
+    );
+    WORLD.scene.add(mesh);
+    WORLD.burstParticles.push({
+      mesh,
+      vel,
+      rotVel,
+      isDust,
+      life: 0.9 + Math.random() * 0.65,
+      maxLife: 1.4,
+      ownMat: !isCorrect && !isDust ? twigMat : null
+    });
+  }
+}
+
+function spawnDustPuff(pos) {
+  for (let i = 0; i < 10; i++) {
+    const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28 + Math.random() * 0.35, 0), WORLD.sharedDustMat);
+    mesh.position.copy(pos);
+    const vel = new THREE.Vector3((Math.random() - 0.5) * 5, 2 + Math.random() * 5, (Math.random() - 0.5) * 5);
+    WORLD.scene.add(mesh);
+    WORLD.burstParticles.push({
+      mesh,
+      vel,
+      rotVel: new THREE.Vector3(0, 0, 0),
+      isDust: true,
+      life: 0.55 + Math.random() * 0.3,
+      maxLife: 0.85,
+      ownMat: null
+    });
+  }
+}
+
+// =============================================================================
+// 9. MATCH LIFECYCLE, RANDOMIZATION, SCORING & HUD
+// =============================================================================
+
+function resetMatchStats() {
+  MATCH.currentIndex = 0;
+  MATCH.questionTimeLeft = APP.activeTimerSec;
+  MATCH.questionResolved = false;
+  MATCH.score = 0;
+  MATCH.streak = 0;
+  MATCH.bestStreak = 0;
+  MATCH.correctCount = 0;
+  MATCH.shotsFired = 0;
+  MATCH.shotsHit = 0;
+  MATCH.finished = false;
+  MATCH.finishTime = 0;
+  MATCH.startTime = 0;
+
+  const o = MATCH.opponent;
+  o.score = 0;
+  o.streak = 0;
+  o.bestStreak = 0;
+  o.correctCount = 0;
+  o.shotsFired = 0;
+  o.shotsHit = 0;
+  o.questionIndex = 0;
+  o.finished = false;
+  o.finishTime = 0;
+  o.recoil = 0;
+
+  INPUT.yaw = 0;
+  INPUT.pitch = -0.025;
+  INPUT.scoped = false;
+  INPUT.rmbDown = false;
+  INPUT.scopeZoom = CFG.defaultScopeZoom;
+  INPUT.currentFov = CFG.hipFov;
+  INPUT.scopeBlend = 0;
+  INPUT.boltTimer = 0;
+  INPUT.boltProgress = 0;
+  INPUT.recoilPitch = 0;
+  INPUT.recoilYaw = 0;
+  INPUT.recoilBack = 0;
+  WORLD.camera.position.set(CFG.laneLeftX, CFG.eyeY, CFG.boothZ);
+}
+
+function startMatchWithQuestions(packetName, shuffledQuestions, timerSec, mode) {
+  APP.mode = mode;
+  APP.activePacketName = packetName;
+  APP.activeTimerSec = timerSec;
+  MATCH.questions = shuffledQuestions;
+  resetMatchStats();
+
+  setAmbientTumbleweedsVisible(false);
+  DOM.waitingOverlay.classList.remove('visible');
+  DOM.hud.classList.add('visible');
+  DOM.hudOppCard.style.visibility = mode === 'single' ? 'hidden' : 'visible';
+  DOM.hudPacketLabel.textContent = packetName;
+  DOM.hudTimerTrack.style.display = timerSec > 0 ? 'block' : 'none';
+  DOM.hudTimerText.style.display = timerSec > 0 ? 'inline' : 'none';
+
+  hideAllOverlays();
+  spawnQuestionTargetsForLane(MATCH.questions[0], CFG.laneLeftX, WORLD.localTargets, false);
+  if (mode !== 'single') {
+    spawnQuestionTargetsForLane(MATCH.questions[0], CFG.laneRightX, WORLD.oppTargets, true);
+  } else {
+    disposeTargetList(WORLD.oppTargets);
+  }
+
+  updateHud();
+
+  APP.phase = 'countdown';
+  APP.paused = false;
+  APP.countdownTimer = 3.2;
+  APP.countdownStep = 4;
+  DOM.countdownOverlay.classList.add('visible');
+  DOM.countdownSub.textContent = mode === 'single' ? packetName : 'VS OPPONENT • ' + packetName;
+
+  requestPointerLockSafe();
+}
+
+function startSinglePlayer() {
+  const pkt = APP.packets.find(p => p.id === APP.selectedPacketId) || APP.packets[0];
+  const parsed = parseQuestionsText(pkt.questionsText).valid;
+  if (parsed.length === 0) {
+    alert('Selected packet has no valid questions. Open Quiz Packets to add questions.');
+    return;
+  }
+  const timerSec = parseInt(DOM.timerSelect.value, 10) || 0;
+  APP.lastSelectPacketId = pkt.id;
+  APP.lastTimerSec = timerSec;
+  const shuffled = buildShuffledMatchQuestions(parsed);
+  startMatchWithQuestions(pkt.name, shuffled, timerSec, 'single');
+}
+
+function updateHud() {
+  const total = MATCH.questions.length;
+  const displayQ = Math.min(MATCH.currentIndex + 1, total);
+
+  DOM.hudMyScore.textContent = MATCH.score;
+  DOM.hudMyStreak.textContent = 'STREAK ×' + MATCH.streak;
+  DOM.hudMyCorrect.textContent = MATCH.correctCount + ' / ' + total + ' hit';
+  const acc = MATCH.shotsFired > 0 ? Math.round((MATCH.shotsHit / MATCH.shotsFired) * 100) : 0;
+  DOM.hudMyAcc.textContent = MATCH.shotsFired > 0 ? 'ACC ' + acc + '%' : 'ACC --%';
+
+  if (MATCH.finished) {
+    DOM.hudProgress.textContent = 'DONE (' + total + ' / ' + total + ')';
+    DOM.hudQuestionText.textContent = 'All targets cleared! Watch the neighboring lane.';
+    DOM.hudTimerFill.style.width = '0%';
+    DOM.hudTimerText.textContent = '—';
+  } else {
+    const qObj = MATCH.questions[MATCH.currentIndex];
+    DOM.hudProgress.textContent = 'Question ' + displayQ + ' / ' + total;
+    DOM.hudQuestionText.textContent = qObj ? qObj.q : '';
+    if (APP.activeTimerSec > 0) {
+      const pct = clamp((MATCH.questionTimeLeft / APP.activeTimerSec) * 100, 0, 100);
+      DOM.hudTimerFill.style.width = pct + '%';
+      DOM.hudTimerFill.classList.toggle('low', MATCH.questionTimeLeft <= 6);
+      DOM.hudTimerText.textContent = Math.ceil(MATCH.questionTimeLeft) + 's';
+    }
+  }
+
+  // Opponent live stats
+  const o = MATCH.opponent;
+  DOM.hudOppScore.textContent = o.score;
+  DOM.hudOppStreak.textContent = 'STREAK ×' + o.streak;
+  DOM.hudOppProgress.textContent = Math.min(o.questionIndex, total) + ' / ' + total;
+  DOM.hudOppStatus.textContent = o.finished ? 'Finished!' : (NET.connected ? 'Shooting' : 'Disconnected');
+  DOM.waitingOppStats.textContent =
+    'Opponent: ' + Math.min(o.questionIndex, total) + ' / ' + total + '  •  Score: ' + o.score;
+}
+
+function advanceQuestion() {
+  MATCH.currentIndex++;
+  MATCH.questionResolved = false;
+
+  if (MATCH.currentIndex >= MATCH.questions.length) {
+    finishLocalPlayer();
+    return;
+  }
+
+  MATCH.questionTimeLeft = APP.activeTimerSec;
+  spawnQuestionTargetsForLane(MATCH.questions[MATCH.currentIndex], CFG.laneLeftX, WORLD.localTargets, false);
+  updateHud();
+  sendNetState();
+}
+
+function resolveQuestionTimeout() {
+  if (MATCH.questionResolved || MATCH.finished || APP.phase !== 'playing') return;
+  MATCH.questionResolved = true;
+  MATCH.streak = 0;
+
+  playWrongBuzzer();
+  triggerScreenFlash('miss');
+  const qObj = MATCH.questions[MATCH.currentIndex];
+  const ans = qObj ? qObj.options[qObj.correctIdx] : '';
+  showShotToast('TIME UP! (' + ans + ')', 'bad');
+
+  advanceQuestion();
+}
+
+function finishLocalPlayer() {
+  MATCH.finished = true;
+  MATCH.finishTime = (performance.now() - MATCH.startTime) / 1000;
+  disposeTargetList(WORLD.localTargets);
+  setScope(false);
+  updateHud();
+  sendNetState();
+
+  if (APP.mode === 'single' || MATCH.opponent.finished || !NET.connected) {
+    showResultsScreen();
+  } else {
+    APP.phase = 'waiting';
+    DOM.waitingOverlay.classList.add('visible');
+  }
+}
+
+function showResultsScreen() {
+  APP.phase = 'gameover';
+  DOM.waitingOverlay.classList.remove('visible');
+  DOM.hud.classList.remove('visible');
+  DOM.hipCrosshair.classList.add('hidden');
+  setScope(false);
+  exitPointerLockSafe();
+
+  const total = MATCH.questions.length;
+  const myAcc = MATCH.shotsFired > 0 ? Math.round((MATCH.shotsHit / MATCH.shotsFired) * 100) : 0;
+  const o = MATCH.opponent;
+  const oppAcc = o.shotsFired > 0 ? Math.round((o.shotsHit / o.shotsFired) * 100) : 0;
+
+  DOM.resultsGrid.innerHTML = '';
+
+  if (APP.mode === 'single') {
+    DOM.resultsBanner.className = 'results-banner win';
+    DOM.resultsHeadline.textContent = 'Packet Complete!';
+    DOM.resultsSubline.textContent = APP.activePacketName + ' • ' + total + ' Questions Cleared';
+    DOM.resultsGrid.className = 'results-grid single';
+    DOM.resultsGrid.appendChild(buildResultCard('YOUR RESULTS', MATCH.score, MATCH.correctCount + ' / ' + total, myAcc + '%', MATCH.bestStreak, true));
+    DOM.btnPlayAgain.style.display = 'inline-block';
+    DOM.btnPlayAgain.textContent = 'Play Again (Re-Shuffle)';
+  } else {
+    let outcome = 'DRAW!';
+    let cls = '';
+    let myWin = false;
+    let oppWin = false;
+    if (MATCH.score > o.score) {
+      outcome = 'VICTORY!';
+      cls = 'win';
+      myWin = true;
+    } else if (MATCH.score < o.score) {
+      outcome = 'DEFEAT!';
+      cls = 'lose';
+      oppWin = true;
+    } else if (MATCH.correctCount > o.correctCount) {
+      outcome = 'VICTORY!';
+      cls = 'win';
+      myWin = true;
+    } else if (MATCH.correctCount < o.correctCount) {
+      outcome = 'DEFEAT!';
+      cls = 'lose';
+      oppWin = true;
+    }
+
+    DOM.resultsBanner.className = 'results-banner ' + cls;
+    DOM.resultsHeadline.textContent = outcome;
+    DOM.resultsSubline.textContent = APP.activePacketName + ' • ' + total + ' Questions';
+    DOM.resultsGrid.className = 'results-grid';
+    DOM.resultsGrid.appendChild(buildResultCard('YOU', MATCH.score, MATCH.correctCount + ' / ' + total, myAcc + '%', MATCH.bestStreak, myWin));
+    DOM.resultsGrid.appendChild(buildResultCard('OPPONENT', o.score, o.correctCount + ' / ' + total, oppAcc + '%', o.bestStreak, oppWin));
+
+    DOM.btnPlayAgain.style.display = (APP.mode === 'host' && NET.connected) ? 'inline-block' : 'none';
+    DOM.btnPlayAgain.textContent = 'Rematch (Re-Shuffle)';
+    if (APP.mode === 'join' && NET.connected) {
+      DOM.resultsSubline.textContent += ' • Waiting if host starts a rematch';
+    }
+  }
+
+  showOverlay('resultsModal');
+}
+
+function buildResultCard(label, score, correctStr, accStr, bestStreak, isWinner) {
+  const card = document.createElement('div');
+  card.className = 'result-card' + (isWinner ? ' winner' : '');
+  card.innerHTML =
+    '<h3>' + label + (isWinner ? ' ★' : '') + '</h3>' +
+    '<div class="result-stat-big">' + score + '</div>' +
+    '<div class="result-row"><span>Correct Answers</span><span>' + correctStr + '</span></div>' +
+    '<div class="result-row"><span>Shot Accuracy</span><span>' + accStr + '</span></div>' +
+    '<div class="result-row"><span>Best Streak</span><span>×' + bestStreak + '</span></div>';
+  return card;
+}
+
+function returnToMainMenu() {
+  destroyPeer();
+  APP.phase = 'menu';
+  APP.paused = false;
+  setScope(false);
+  exitPointerLockSafe();
+  DOM.hud.classList.remove('visible');
+  DOM.countdownOverlay.classList.remove('visible');
+  DOM.waitingOverlay.classList.remove('visible');
+  DOM.hipCrosshair.classList.add('hidden');
+  DOM.boltIndicator.classList.remove('active');
+  disposeTargetList(WORLD.localTargets);
+  disposeTargetList(WORLD.oppTargets);
+  setAmbientTumbleweedsVisible(true);
+  showOverlay('mainMenu');
+}
+
+// =============================================================================
+// 10. SHOOTING, RAYCASTING, SCOPE & POINTER LOCK
+// =============================================================================
+
+function setScope(active) {
+  if (INPUT.scoped === active) return;
+  INPUT.scoped = active;
+  if (APP.phase === 'playing' || APP.phase === 'waiting') {
+    playScopeToggle(active);
+  }
+}
+
+function requestPointerLockSafe() {
+  try {
+    if (document.pointerLockElement !== DOM.gameCanvas) {
+      DOM.gameCanvas.requestPointerLock();
+    }
+  } catch (e) {
+    // Some embedded iframes restrict pointer lock; mouse will still move if supported
+  }
+}
+
+function exitPointerLockSafe() {
+  try {
+    if (document.pointerLockElement) {
+      document.exitPointerLock();
+    }
+  } catch (e) {}
+}
+
+function fireShot() {
+  if (APP.phase !== 'playing' || MATCH.finished || APP.paused) return;
+  if (INPUT.boltTimer > 0) return;
+
+  INPUT.boltTimer = CFG.boltCooldown;
+  INPUT.boltProgress = 0;
+
+  // Immediate recoil kick (always settles cleanly back to 0 so steady aim never drifts!)
+  INPUT.recoilPitch += INPUT.scoped ? 0.022 : 0.038;
+  INPUT.recoilYaw += (Math.random() - 0.5) * (INPUT.scoped ? 0.006 : 0.014);
+  INPUT.recoilBack = 0.14;
+  WORLD.muzzleFlashTimer = 0.065;
+  WORLD.rifleMuzzleLight.intensity = 5.5;
+  WORLD.rifleMuzzleFlash.material.opacity = 1;
+
+  playSniperCrack(false);
+
+  MATCH.shotsFired++;
+
+  // Compute exact center ray from camera
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(WORLD.camera.quaternion).normalize();
+  const origin = WORLD.camera.position.clone();
+  WORLD.raycaster.set(origin, dir);
+  WORLD.raycaster.far = 360;
+
+  // Collect active hit meshes from local lane only (each player only shoots their own lane!)
+  const hitObjects = [];
+  for (let i = 0; i < WORLD.localTargets.length; i++) {
+    const t = WORLD.localTargets[i];
+    if (t.alive) {
+      hitObjects.push(t.hitBody);
+      hitObjects.push(t.hitSign);
+    }
+  }
+
+  const targetHits = WORLD.raycaster.intersectObjects(hitObjects, false);
+  const muzzleWorld = new THREE.Vector3();
+  if (INPUT.scopeBlend > 0.5) {
+    muzzleWorld.set(0, -0.14, -1.2).applyMatrix4(WORLD.camera.matrixWorld);
+  } else {
+    WORLD.rifleMuzzleFlash.getWorldPosition(muzzleWorld);
+  }
+
+  let tracerEnd = origin.clone().addScaledVector(dir, 180);
+  let hitEventPayload = {
+    type: 'SHOT',
+    endX: tracerEnd.x + (CFG.laneRightX - CFG.laneLeftX),
+    endY: tracerEnd.y,
+    endZ: tracerEnd.z,
+    hit: false,
+    correct: false,
+    targetIndex: -1
+  };
+
+  if (targetHits.length > 0) {
+    const hitObj = targetHits[0].object;
+    const hitPt = targetHits[0].point;
+    const tIdx = hitObj.userData.targetIndex;
+    const targetEnt = WORLD.localTargets.find(t => t.optionIndex === tIdx);
+    tracerEnd = hitPt.clone();
+
+    if (targetEnt && targetEnt.alive && !MATCH.questionResolved) {
+      MATCH.questionResolved = true;
+      targetEnt.alive = false;
+      const explosionPos = targetEnt.root.position.clone();
+      explosionPos.y += 0.6;
+      spawnTumbleweedExplosion(explosionPos, targetEnt.isCorrect);
+
+      hitEventPayload = {
+        type: 'SHOT',
+        endX: explosionPos.x + (CFG.laneRightX - CFG.laneLeftX),
+        endY: explosionPos.y,
+        endZ: explosionPos.z,
+        hit: true,
+        correct: targetEnt.isCorrect,
+        targetIndex: tIdx
+      };
+
+      spawnTracer(muzzleWorld, tracerEnd, targetEnt.isCorrect ? 0x9bffb0 : 0xff8c7a);
+      sendNetMessage(hitEventPayload);
+
+      if (targetEnt.isCorrect) {
+        MATCH.shotsHit++;
+        MATCH.correctCount++;
+        MATCH.streak++;
+        if (MATCH.streak > MATCH.bestStreak) MATCH.bestStreak = MATCH.streak;
+
+        const speedBonus = APP.activeTimerSec > 0
+          ? Math.round((MATCH.questionTimeLeft / APP.activeTimerSec) * 100)
+          : 50;
+        const streakBonus = Math.min(MATCH.streak - 1, 8) * 25;
+        const pts = 100 + speedBonus + streakBonus;
+        MATCH.score += pts;
+
+        playCorrectChime(MATCH.streak);
+        triggerScreenFlash('hit');
+        showShotToast('+' + pts + (MATCH.streak >= 2 ? '  •  ×' + MATCH.streak + ' STREAK!' : '!'), 'good');
+      } else {
+        MATCH.streak = 0;
+        playWrongBuzzer();
+        triggerScreenFlash('miss');
+        const qObj = MATCH.questions[MATCH.currentIndex];
+        const ans = qObj ? qObj.options[qObj.correctIdx] : '';
+        showShotToast('WRONG! (' + ans + ')', 'bad');
+      }
+
+      advanceQuestion();
+      return;
+    }
+  }
+
+  // Miss — check terrain intersection for dust puff
+  const groundHits = WORLD.raycaster.intersectObject(WORLD.groundMesh, false);
+  if (groundHits.length > 0) {
+    tracerEnd = groundHits[0].point.clone();
+    spawnDustPuff(tracerEnd);
+    hitEventPayload.endX = tracerEnd.x + (CFG.laneRightX - CFG.laneLeftX);
+    hitEventPayload.endY = tracerEnd.y;
+    hitEventPayload.endZ = tracerEnd.z;
+  }
+
+  spawnTracer(muzzleWorld, tracerEnd, 0xffe49e);
+  sendNetMessage(hitEventPayload);
+  updateHud();
+  sendNetState();
+}
+
+// =============================================================================
+// 11. PEERJS 1v1 MULTIPLAYER NETWORKING
+// =============================================================================
+
+function destroyPeer() {
+  NET.connected = false;
+  MATCH.opponent.connected = false;
+  if (NET.conn) {
+    try { NET.conn.close(); } catch (e) {}
+    NET.conn = null;
+  }
+  if (NET.peer) {
+    try { NET.peer.destroy(); } catch (e) {}
+    NET.peer = null;
+  }
+  NET.roomCode = '';
+  NET.role = null;
+}
+
+function sendNetMessage(msg) {
+  if (NET.conn && NET.conn.open) {
+    try {
+      NET.conn.send(msg);
+    } catch (err) {
+      console.warn('Peer send failed:', err);
+    }
+  }
+}
+
+function sendNetState() {
+  sendNetMessage({
+    type: 'STATE',
+    score: MATCH.score,
+    streak: MATCH.streak,
+    bestStreak: MATCH.bestStreak,
+    correctCount: MATCH.correctCount,
+    shotsFired: MATCH.shotsFired,
+    shotsHit: MATCH.shotsHit,
+    questionIndex: MATCH.currentIndex,
+    finished: MATCH.finished,
+    finishTime: MATCH.finishTime
+  });
+}
+
+function startHostLobby() {
+  const pkt = APP.packets.find(p => p.id === APP.selectedPacketId) || APP.packets[0];
+  const parsed = parseQuestionsText(pkt.questionsText).valid;
+  if (parsed.length === 0) {
+    alert('Selected packet has no valid questions.');
+    return;
+  }
+  const timerSec = parseInt(DOM.timerSelect.value, 10) || 0;
+  APP.lastSelectPacketId = pkt.id;
+  APP.lastTimerSec = timerSec;
+
+  if (typeof Peer === 'undefined') {
+    alert('PeerJS failed to load from CDN. Check your internet connection.');
+    return;
+  }
+
+  destroyPeer();
+  NET.role = 'host';
+  NET.retryCount = 0;
+
+  DOM.hostPacketName.textContent = pkt.name;
+  DOM.hostPacketCount.textContent = parsed.length + ' Questions';
+  DOM.hostRoomCode.textContent = '----';
+  DOM.hostStatus.className = 'status-line';
+  DOM.hostStatus.textContent = 'Generating room code...';
+  showOverlay('hostModal');
+
+  tryCreateHostPeer(pkt, timerSec);
+}
+
+function tryCreateHostPeer(pkt, timerSec) {
+  const code = generateRoomCode();
+  NET.roomCode = code;
+  const peer = new Peer(PEER_PREFIX + code, {
+    config: { iceServers: CFG.peerIceServers }
+  });
+  NET.peer = peer;
+
+  peer.on('open', () => {
+    DOM.hostRoomCode.textContent = code;
+    DOM.hostStatus.className = 'status-line ok';
+    DOM.hostStatus.textContent = 'Waiting for opponent to join...';
+  });
+
+  peer.on('connection', conn => {
+    if (NET.conn && NET.conn.open) {
+      conn.close();
+      return;
+    }
+    NET.conn = conn;
+    NET.connected = true;
+    MATCH.opponent.connected = true;
+    setupConnectionListeners(conn);
+
+    conn.on('open', () => {
+      DOM.hostStatus.className = 'status-line ok';
+      DOM.hostStatus.textContent = 'Opponent connected! Shuffling & starting...';
+      launchSynchronizedHostMatch(pkt, timerSec);
+    });
+  });
+
+  peer.on('error', err => {
+    if (err.type === 'unavailable-id' && NET.retryCount < 6) {
+      NET.retryCount++;
+      try { peer.destroy(); } catch (e) {}
+      tryCreateHostPeer(pkt, timerSec);
+      return;
+    }
+    DOM.hostStatus.className = 'status-line error';
+    DOM.hostStatus.textContent = 'Peer error: ' + (err.message || err.type);
+  });
+}
+
+function launchSynchronizedHostMatch(pkt, timerSec) {
+  const parsed = parseQuestionsText(pkt.questionsText).valid;
+  const shuffled = buildShuffledMatchQuestions(parsed);
+
+  sendNetMessage({
+    type: 'MATCH_INIT',
+    packetName: pkt.name,
+    timerSec: timerSec,
+    questions: shuffled
+  });
+
+  startMatchWithQuestions(pkt.name, shuffled, timerSec, 'host');
+}
+
+function openJoinModal() {
+  DOM.joinCodeInput.value = '';
+  DOM.joinStatus.className = 'status-line';
+  DOM.joinStatus.textContent = 'Ask the host for their 4-character code.';
+  DOM.btnConnectJoin.disabled = false;
+  showOverlay('joinModal');
+  setTimeout(() => DOM.joinCodeInput.focus(), 60);
+}
+
+function connectToHost() {
+  const code = DOM.joinCodeInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 4) {
+    DOM.joinStatus.className = 'status-line error';
+    DOM.joinStatus.textContent = 'Please enter a valid 4-character code.';
+    return;
+  }
+  if (typeof Peer === 'undefined') {
+    DOM.joinStatus.className = 'status-line error';
+    DOM.joinStatus.textContent = 'PeerJS library not loaded. Check internet connection.';
+    return;
+  }
+
+  destroyPeer();
+  NET.role = 'guest';
+  NET.roomCode = code;
+  DOM.btnConnectJoin.disabled = true;
+  DOM.joinStatus.className = 'status-line';
+  DOM.joinStatus.textContent = 'Connecting to room ' + code + '...';
+
+  const peer = new Peer({
+    config: { iceServers: CFG.peerIceServers }
+  });
+  NET.peer = peer;
+
+  peer.on('open', () => {
+    const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+    NET.conn = conn;
+    setupConnectionListeners(conn);
+
+    conn.on('open', () => {
+      NET.connected = true;
+      MATCH.opponent.connected = true;
+      DOM.joinStatus.className = 'status-line ok';
+      DOM.joinStatus.textContent = 'Connected! Waiting for host packet...';
+    });
+
+    conn.on('error', err => {
+      DOM.btnConnectJoin.disabled = false;
+      DOM.joinStatus.className = 'status-line error';
+      DOM.joinStatus.textContent = 'Connection error: ' + (err.message || 'Check room code');
+    });
+  });
+
+  peer.on('error', err => {
+    DOM.btnConnectJoin.disabled = false;
+    DOM.joinStatus.className = 'status-line error';
+    if (err.type === 'peer-unavailable') {
+      DOM.joinStatus.textContent = 'Room "' + code + '" not found. Double-check the code.';
+    } else {
+      DOM.joinStatus.textContent = 'Error: ' + (err.message || err.type);
+    }
+  });
+}
+
+function setupConnectionListeners(conn) {
+  conn.on('data', data => handleNetData(data));
+
+  conn.on('close', () => {
+    NET.connected = false;
+    MATCH.opponent.connected = false;
+    if (APP.phase === 'waiting') {
+      showResultsScreen();
+    } else if (APP.phase === 'playing' || APP.phase === 'countdown') {
+      showShotToast('Opponent disconnected', 'bad');
+      updateHud();
+    }
+  });
+}
+
+function handleNetData(data) {
+  if (!data || !data.type) return;
+
+  if (data.type === 'MATCH_INIT') {
+    startMatchWithQuestions(
+      data.packetName || '1v1 Quiz Packet',
+      data.questions || [],
+      typeof data.timerSec === 'number' ? data.timerSec : CFG.defaultTimerSec,
+      APP.mode === 'host' ? 'host' : 'join'
+    );
+    return;
+  }
+
+  if (data.type === 'AIM') {
+    MATCH.opponent.yaw = data.yaw || 0;
+    MATCH.opponent.pitch = data.pitch || 0;
+    MATCH.opponent.scoped = !!data.scoped;
+    return;
+  }
+
+  if (data.type === 'STATE') {
+    const o = MATCH.opponent;
+    const prevQ = o.questionIndex;
+    o.score = data.score || 0;
+    o.streak = data.streak || 0;
+    o.bestStreak = data.bestStreak || 0;
+    o.correctCount = data.correctCount || 0;
+    o.shotsFired = data.shotsFired || 0;
+    o.shotsHit = data.shotsHit || 0;
+    o.questionIndex = data.questionIndex || 0;
+    o.finished = !!data.finished;
+    o.finishTime = data.finishTime || 0;
+
+    if (o.questionIndex !== prevQ) {
+      if (o.finished) {
+        disposeTargetList(WORLD.oppTargets);
+      } else if (MATCH.questions[o.questionIndex]) {
+        spawnQuestionTargetsForLane(MATCH.questions[o.questionIndex], CFG.laneRightX, WORLD.oppTargets, true);
+      }
+    }
+
+    updateHud();
+
+    if (MATCH.finished && o.finished && APP.phase !== 'gameover') {
+      showResultsScreen();
+    }
+    return;
+  }
+
+  if (data.type === 'SHOT') {
+    playSniperCrack(true);
+    MATCH.opponent.recoil = 0.25;
+    WORLD.oppMuzzleTimer = 0.08;
+    WORLD.oppMuzzleFlash.material.opacity = 1;
+
+    const muzzlePos = new THREE.Vector3();
+    WORLD.oppMuzzleFlash.getWorldPosition(muzzlePos);
+    const endPos = new THREE.Vector3(data.endX || CFG.laneRightX, data.endY || 2, data.endZ || -90);
+    spawnTracer(muzzlePos, endPos, data.hit ? (data.correct ? 0x9bffb0 : 0xff8c7a) : 0xffd580);
+    if (data.hit) {
+      spawnTumbleweedExplosion(endPos, !!data.correct);
+      if (typeof data.targetIndex === 'number' && data.targetIndex >= 0) {
+        const oppT = WORLD.oppTargets.find(t => t.optionIndex === data.targetIndex);
+        if (oppT) oppT.alive = false;
+      }
+    } else {
+      spawnDustPuff(endPos);
+    }
+  }
+}
+
+// =============================================================================
+// 12. MAIN ANIMATION LOOP (CLAMPED DELTA TIME)
+// =============================================================================
+
+function onResize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  WORLD.camera.aspect = w / h;
+  WORLD.camera.updateProjectionMatrix();
+  WORLD.renderer.setSize(w, h);
+}
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const delta = Math.min((now - WORLD.clockLast) / 1000, CFG.maxDelta);
+  WORLD.clockLast = now;
+  APP.elapsed += delta;
+
+  updateCountdown(delta);
+  updateGameplayTimer(delta);
+  updateCameraAndScope(delta);
+  updateTargets(WORLD.localTargets, delta);
+  updateTargets(WORLD.oppTargets, delta);
+  updateAmbientTumbleweeds(delta);
+  updateOpponentAvatar(delta);
+  updateEffects(delta);
+  updateFeedbackTimers(delta);
+
+  WORLD.renderer.render(WORLD.scene, WORLD.camera);
+}
+
+function updateCountdown(delta) {
+  if (APP.phase !== 'countdown') return;
+  APP.countdownTimer -= delta;
+  const step = Math.ceil(APP.countdownTimer);
+
+  if (step !== APP.countdownStep && step >= 1 && step <= 3) {
+    APP.countdownStep = step;
+    DOM.countdownText.textContent = String(step);
+    playCountdownBeep(false);
+  } else if (APP.countdownTimer <= 0.15 && APP.countdownStep !== 0) {
+    APP.countdownStep = 0;
+    DOM.countdownText.textContent = 'DRAW!';
+    playCountdownBeep(true);
+  }
+
+  if (APP.countdownTimer <= -0.35) {
+    DOM.countdownOverlay.classList.remove('visible');
+    APP.phase = 'playing';
+    MATCH.startTime = performance.now();
+    MATCH.questionTimeLeft = APP.activeTimerSec;
+    updateHud();
+  }
+}
+
+function updateGameplayTimer(delta) {
+  if (APP.phase !== 'playing' || MATCH.finished || APP.activeTimerSec <= 0) return;
+  if (APP.mode === 'single' && APP.paused) return;
+  MATCH.questionTimeLeft -= delta;
+  if (MATCH.questionTimeLeft <= 0) {
+    MATCH.questionTimeLeft = 0;
+    resolveQuestionTimeout();
+  } else {
+    const pct = clamp((MATCH.questionTimeLeft / APP.activeTimerSec) * 100, 0, 100);
+    DOM.hudTimerFill.style.width = pct + '%';
+    DOM.hudTimerFill.classList.toggle('low', MATCH.questionTimeLeft <= 6);
+    DOM.hudTimerText.textContent = Math.ceil(MATCH.questionTimeLeft) + 's';
+  }
+}
+
+function updateCameraAndScope(delta) {
+  const cam = WORLD.camera;
+
+  if (APP.phase === 'menu' || APP.phase === 'gameover') {
+    // Gentle scenic camera drift across the sun-baked western shooting range
+    const t = APP.elapsed * 0.18;
+    cam.position.set(CFG.laneLeftX + Math.sin(t) * 2.8, CFG.eyeY + 0.5 + Math.cos(t * 0.7) * 0.25, 1.5);
+    cam.rotation.set(-0.04, Math.sin(t * 0.85) * 0.18 - 0.12, 0);
+    cam.fov = lerp(cam.fov, 68, Math.min(1, delta * 4));
+    cam.updateProjectionMatrix();
+    WORLD.rifleGroup.visible = false;
+    DOM.scopeOverlay.classList.remove('active');
+    DOM.scopeReadout.classList.remove('active');
+    DOM.hipCrosshair.classList.add('hidden');
+    return;
+  }
+
+  // Player sits in Left Booth
+  cam.position.set(CFG.laneLeftX, CFG.eyeY, CFG.boothZ);
+
+  // Smooth FOV zoom transition (100% steady: ZERO idle sway or breathing wobble!)
+  const targetFov = INPUT.scoped ? (CFG.hipFov / INPUT.scopeZoom) : CFG.hipFov;
+  INPUT.currentFov = lerp(INPUT.currentFov, targetFov, Math.min(1, delta * 18));
+  cam.fov = INPUT.currentFov;
+  cam.updateProjectionMatrix();
+
+  const targetBlend = INPUT.scoped ? 1 : 0;
+  INPUT.scopeBlend = lerp(INPUT.scopeBlend, targetBlend, Math.min(1, delta * 22));
+
+  // Quick recoil kick that settles cleanly and strictly back to 0
+  INPUT.recoilPitch = lerp(INPUT.recoilPitch, 0, Math.min(1, delta * 16));
+  INPUT.recoilYaw = lerp(INPUT.recoilYaw, 0, Math.min(1, delta * 16));
+  INPUT.recoilBack = lerp(INPUT.recoilBack, 0, Math.min(1, delta * 14));
+  if (Math.abs(INPUT.recoilPitch) < 0.0001) INPUT.recoilPitch = 0;
+  if (Math.abs(INPUT.recoilYaw) < 0.0001) INPUT.recoilYaw = 0;
+
+  cam.rotation.set(INPUT.pitch + INPUT.recoilPitch, INPUT.yaw + INPUT.recoilYaw, 0);
+
+  // Scope overlay & viewmodel visibility
+  const showScope = INPUT.scopeBlend > 0.56;
+  const scopeAlpha = clamp((INPUT.scopeBlend - 0.35) / 0.55, 0, 1);
+  WORLD.rifleGroup.visible = !showScope && !MATCH.finished;
+  DOM.scopeOverlay.classList.toggle('active', scopeAlpha > 0.01);
+  DOM.scopeOverlay.style.opacity = scopeAlpha.toFixed(3);
+  DOM.scopeReadout.classList.toggle('active', showScope);
+  DOM.hipCrosshair.classList.toggle('hidden', showScope || MATCH.finished || APP.phase !== 'playing' || APP.paused);
+
+  if (showScope) {
+    DOM.zoomReadout.textContent = INPUT.scopeZoom.toFixed(1) + '×';
+    WORLD.rangeCheckTimer -= delta;
+    if (WORLD.rangeCheckTimer <= 0) {
+      WORLD.rangeCheckTimer = 0.08;
+      const rDir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+      WORLD.raycaster.set(cam.position, rDir);
+      const rObjs = WORLD.localTargets.filter(t => t.alive).map(t => t.hitBody);
+      if (WORLD.groundMesh) rObjs.push(WORLD.groundMesh);
+      const rHits = WORLD.raycaster.intersectObjects(rObjs, false);
+      DOM.rangeReadout.textContent = rHits.length > 0 ? Math.round(rHits[0].distance) + ' m' : '--- m';
+    }
+  }
+
+  // Spring-damped 3D rifle viewmodel & bolt-action cycle animation
+  INPUT.swayX = lerp(INPUT.swayX, clamp(-INPUT.lastMouseDX * 0.00045, -0.025, 0.025), Math.min(1, delta * 12));
+  INPUT.swayY = lerp(INPUT.swayY, clamp(INPUT.lastMouseDY * 0.00045, -0.02, 0.02), Math.min(1, delta * 12));
+  INPUT.lastMouseDX *= 0.65;
+  INPUT.lastMouseDY *= 0.65;
+
+  const adsX = lerp(WORLD.rifleBasePos.x, 0.02, INPUT.scopeBlend);
+  const adsY = lerp(WORLD.rifleBasePos.y, -0.14, INPUT.scopeBlend);
+  const adsZ = lerp(WORLD.rifleBasePos.z, -0.45, INPUT.scopeBlend) + INPUT.recoilBack;
+  WORLD.rifleGroup.position.set(adsX + INPUT.swayX * (1 - INPUT.scopeBlend), adsY + INPUT.swayY * (1 - INPUT.scopeBlend), adsZ);
+  WORLD.rifleGroup.rotation.set(INPUT.recoilPitch * 2.2, 0, INPUT.swayX * -0.45);
+
+  // Bolt cycle cooldown
+  if (INPUT.boltTimer > 0) {
+    INPUT.boltTimer = Math.max(0, INPUT.boltTimer - delta);
+    INPUT.boltProgress = 1 - (INPUT.boltTimer / CFG.boltCooldown);
+    DOM.boltIndicator.classList.add('active');
+    DOM.boltFill.style.width = (INPUT.boltProgress * 100) + '%';
+
+    // Pull bolt handle up, back, forward, down
+    let pull = 0;
+    let lift = 0;
+    if (INPUT.boltProgress > 0.2 && INPUT.boltProgress < 0.85) {
+      const p = (INPUT.boltProgress - 0.2) / 0.65;
+      pull = Math.sin(p * Math.PI) * 0.11;
+      lift = Math.sin(p * Math.PI) * 0.72;
+    }
+    WORLD.rifleBoltGroup.position.z = 0.02 + pull;
+    WORLD.rifleBoltGroup.rotation.z = lift;
+  } else {
+    DOM.boltIndicator.classList.remove('active');
+    WORLD.rifleBoltGroup.position.z = 0.02;
+    WORLD.rifleBoltGroup.rotation.z = 0;
+  }
+
+  // Send throttled aim updates to opponent in 1v1
+  if (NET.connected && APP.elapsed - INPUT.lastAimSent >= CFG.aimSendInterval) {
+    INPUT.lastAimSent = APP.elapsed;
+    sendNetMessage({
+      type: 'AIM',
+      yaw: INPUT.yaw,
+      pitch: INPUT.pitch,
+      scoped: INPUT.scoped
+    });
+  }
+}
+
+function updateTargets(list, delta) {
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i];
+    if (!t.alive) {
+      t.root.visible = false;
+      continue;
+    }
+
+    // Pop-in scale animation
+    if (t.spawnScale < 1) {
+      t.spawnScale = Math.min(1, t.spawnScale + delta * 5.2);
+      t.root.scale.set(t.spawnScale, t.spawnScale, t.spawnScale);
+    }
+
+    // Smooth horizontal weave within lane
+    t.x += t.vx * delta;
+    if (t.x <= t.minX) {
+      t.x = t.minX;
+      t.vx = Math.abs(t.vx);
+    } else if (t.x >= t.maxX) {
+      t.x = t.maxX;
+      t.vx = -Math.abs(t.vx);
+    }
+
+    // Gentle bounce & subtle depth wave
+    t.bouncePhase += delta * (2.6 + Math.abs(t.vx) * 0.45);
+    t.depthPhase += delta * 0.85;
+    const bounceY = Math.abs(Math.sin(t.bouncePhase)) * 0.48;
+    const zPos = t.baseZ + Math.sin(t.depthPhase) * 2.2;
+
+    t.root.position.set(t.x, t.radius + bounceY, zPos);
+
+    // Rolling tumbleweed spin matching travel direction
+    t.weed.rotation.z -= (t.vx * delta) / t.radius;
+    t.weed.rotation.x += delta * 0.55;
+
+    // Billboard wooden answer sign toward viewer cleanly (backing & hitSign follow automatically)
+    t.signMesh.lookAt(WORLD.camera.position);
+  }
+}
+
+function updateAmbientTumbleweeds(delta) {
+  if (APP.phase !== 'menu' && APP.phase !== 'gameover') return;
+  for (let i = 0; i < WORLD.ambientTumbleweeds.length; i++) {
+    const a = WORLD.ambientTumbleweeds[i];
+    a.mesh.position.x += a.vx * delta;
+    const minX = a.laneX - 9;
+    const maxX = a.laneX + 9;
+    if (a.mesh.position.x < minX) { a.mesh.position.x = minX; a.vx = Math.abs(a.vx); }
+    if (a.mesh.position.x > maxX) { a.mesh.position.x = maxX; a.vx = -Math.abs(a.vx); }
+    a.phase += delta * 3.0;
+    a.mesh.position.y = a.radius + Math.abs(Math.sin(a.phase)) * 0.42;
+    a.mesh.rotation.z -= (a.vx * delta) / a.radius;
+  }
+}
+
+function updateOpponentAvatar(delta) {
+  if (!WORLD.oppAvatar || !WORLD.oppRiflePivot) return;
+  const o = MATCH.opponent;
+
+  if (APP.mode === 'single' || !o.connected) {
+    // Gentle idle watch pose when no live opponent is connected
+    WORLD.oppAvatar.rotation.y = Math.sin(APP.elapsed * 0.6) * 0.14;
+    WORLD.oppRiflePivot.rotation.x = -0.05 + Math.sin(APP.elapsed * 0.9) * 0.03;
+    WORLD.oppRiflePivot.position.z = -0.1;
+  } else {
+    o.recoil = lerp(o.recoil, 0, Math.min(1, delta * 14));
+    WORLD.oppAvatar.rotation.y = lerp(WORLD.oppAvatar.rotation.y, o.yaw, Math.min(1, delta * 10));
+    WORLD.oppRiflePivot.rotation.x = lerp(WORLD.oppRiflePivot.rotation.x, o.pitch + o.recoil * 0.35, Math.min(1, delta * 10));
+    WORLD.oppRiflePivot.position.z = -0.1 + o.recoil * 0.55;
+  }
+
+  if (WORLD.oppMuzzleTimer > 0) {
+    WORLD.oppMuzzleTimer -= delta;
+    WORLD.oppMuzzleFlash.material.opacity = clamp(WORLD.oppMuzzleTimer / 0.08, 0, 1);
+  } else {
+    WORLD.oppMuzzleFlash.material.opacity = 0;
+  }
+}
+
+function updateEffects(delta) {
+  // Local muzzle flash fade
+  if (WORLD.muzzleFlashTimer > 0) {
+    WORLD.muzzleFlashTimer -= delta;
+    const f = clamp(WORLD.muzzleFlashTimer / 0.065, 0, 1);
+    WORLD.rifleMuzzleFlash.material.opacity = f;
+    WORLD.rifleMuzzleLight.intensity = f * 5.5;
+  } else {
+    WORLD.rifleMuzzleFlash.material.opacity = 0;
+    WORLD.rifleMuzzleLight.intensity = 0;
+  }
+
+  // Tracers
+  for (let i = WORLD.tracers.length - 1; i >= 0; i--) {
+    const tr = WORLD.tracers[i];
+    tr.life -= delta;
+    if (tr.life <= 0) {
+      WORLD.scene.remove(tr.line);
+      tr.geo.dispose();
+      tr.mat.dispose();
+      WORLD.tracers.splice(i, 1);
+    } else {
+      tr.mat.opacity = tr.life / tr.maxLife;
+    }
+  }
+
+  // Burst twig & dust particles
+  for (let i = WORLD.burstParticles.length - 1; i >= 0; i--) {
+    const p = WORLD.burstParticles[i];
+    p.life -= delta;
+    if (p.life <= 0) {
+      WORLD.scene.remove(p.mesh);
+      if (p.mesh.geometry) p.mesh.geometry.dispose();
+      if (p.ownMat) p.ownMat.dispose();
+      WORLD.burstParticles.splice(i, 1);
+      continue;
+    }
+    p.vel.y -= (p.isDust ? 2.5 : 22) * delta;
+    p.mesh.position.addScaledVector(p.vel, delta);
+    if (p.mesh.position.y < 0.15) {
+      p.mesh.position.y = 0.15;
+      p.vel.y *= -0.25;
+      p.vel.x *= 0.7;
+      p.vel.z *= 0.7;
+    }
+    p.mesh.rotation.x += p.rotVel.x * delta;
+    p.mesh.rotation.y += p.rotVel.y * delta;
+    p.mesh.rotation.z += p.rotVel.z * delta;
+    if (p.isDust) {
+      const s = 1 + (1 - p.life / p.maxLife) * 1.6;
+      p.mesh.scale.set(s, s, s);
+    }
+  }
+
+  // Gently drifting desert dust motes
+  if (WORLD.dustParticles) {
+    const arr = WORLD.dustParticles.geometry.attributes.position.array;
+    for (let i = 0; i < arr.length; i += 3) {
+      arr[i] += delta * 1.2;
+      if (arr[i] > 45) arr[i] = -45;
+    }
+    WORLD.dustParticles.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
+function updateFeedbackTimers(delta) {
+  if (APP.toastTimer > 0) {
+    APP.toastTimer -= delta;
+    if (APP.toastTimer <= 0) {
+      DOM.shotToast.classList.remove('show');
+    }
+  }
+  if (APP.flashTimer > 0) {
+    APP.flashTimer -= delta;
+    if (APP.flashTimer <= 0) {
+      DOM.flashOverlay.className = '';
+    }
+  }
+}
+
+// =============================================================================
+// 13. INPUT & UI EVENT WIRING
+// =============================================================================
+
+function bindEvents() {
+  // Main Menu buttons
+  DOM.btnSinglePlayer.addEventListener('click', () => { ensureAudio(); playUiClick(); openSelectModal('single'); });
+  DOM.btnHostMatch.addEventListener('click', () => { ensureAudio(); playUiClick(); openSelectModal('host'); });
+  DOM.btnJoinMatch.addEventListener('click', () => { ensureAudio(); playUiClick(); openJoinModal(); });
+  DOM.btnQuizPackets.addEventListener('click', () => { ensureAudio(); playUiClick(); openPacketsModal(); });
+
+  // Generic modal close buttons
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      playUiClick();
+      showOverlay('mainMenu');
+    });
+  });
+
+  // Packet select confirmation
+  DOM.btnConfirmPacketStart.addEventListener('click', () => {
+    playUiClick();
+    if (APP.selectModalMode === 'host') {
+      startHostLobby();
+    } else {
+      startSinglePlayer();
+    }
+  });
+
+  // Host modal controls
+  DOM.btnCopyCode.addEventListener('click', () => {
+    const code = DOM.hostRoomCode.textContent.trim();
+    if (!code || code === '----') return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(() => {
+        DOM.btnCopyCode.textContent = 'Copied!';
+        setTimeout(() => { DOM.btnCopyCode.textContent = 'Copy Code'; }, 1400);
+      }).catch(() => {});
+    }
+    playUiClick();
+  });
+  const cancelHost = () => { playUiClick(); destroyPeer(); showOverlay('mainMenu'); };
+  DOM.btnCancelHost.addEventListener('click', cancelHost);
+  DOM.btnCancelHostBottom.addEventListener('click', cancelHost);
+
+  // Join modal controls
+  DOM.btnConnectJoin.addEventListener('click', () => { ensureAudio(); playUiClick(); connectToHost(); });
+  DOM.joinCodeInput.addEventListener('input', () => {
+    DOM.joinCodeInput.value = DOM.joinCodeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  });
+  DOM.joinCodeInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') connectToHost();
+  });
+  const cancelJoin = () => { playUiClick(); destroyPeer(); showOverlay('mainMenu'); };
+  DOM.btnCancelJoin.addEventListener('click', cancelJoin);
+  DOM.btnCancelJoinBottom.addEventListener('click', cancelJoin);
+
+  // Quiz Packets Manager controls
+  DOM.btnNewPacket.addEventListener('click', () => { playUiClick(); createNewPacket(); });
+  DOM.btnSavePacket.addEventListener('click', saveCurrentPacket);
+  DOM.btnDeletePacket.addEventListener('click', () => { playUiClick(); deleteCurrentPacket(); });
+  DOM.packetTextarea.addEventListener('input', updateLivePacketCounter);
+
+  // Pause & Results controls
+  DOM.btnResume.addEventListener('click', () => {
+    APP.paused = false;
+    hideAllOverlays();
+    requestPointerLockSafe();
+  });
+  DOM.btnQuitMatch.addEventListener('click', returnToMainMenu);
+  DOM.btnResultsMenu.addEventListener('click', returnToMainMenu);
+  DOM.btnPlayAgain.addEventListener('click', () => {
+    playUiClick();
+    if (APP.mode === 'single') {
+      const pkt = APP.packets.find(p => p.id === (APP.lastSelectPacketId || APP.selectedPacketId)) || APP.packets[0];
+      const parsed = parseQuestionsText(pkt.questionsText).valid;
+      const shuffled = buildShuffledMatchQuestions(parsed);
+      startMatchWithQuestions(pkt.name, shuffled, APP.lastTimerSec, 'single');
+    } else if (APP.mode === 'host' && NET.connected) {
+      const pkt = APP.packets.find(p => p.id === (APP.lastSelectPacketId || APP.selectedPacketId)) || APP.packets[0];
+      launchSynchronizedHostMatch(pkt, APP.lastTimerSec);
+    }
+  });
+
+  // Pointer Lock state handling
+  document.addEventListener('pointerlockchange', () => {
+    INPUT.pointerLocked = document.pointerLockElement === DOM.gameCanvas;
+    if (INPUT.pointerLocked) {
+      APP.paused = false;
+      if (APP.phase === 'playing' || APP.phase === 'countdown' || APP.phase === 'waiting') {
+        DOM.pauseOverlay.classList.remove('visible');
+      }
+    } else if (APP.phase === 'playing') {
+      APP.paused = true;
+      setScope(false);
+      DOM.pauseDesc.textContent = APP.mode === 'single'
+        ? 'Click Resume to lock your mouse and keep shooting.'
+        : 'Click Resume to keep shooting (live 1v1 match continues!).';
+      DOM.pauseOverlay.classList.add('visible');
+    }
+  });
+
+  // Canvas click re-locks during waiting/countdown if unlocked
+  DOM.gameCanvas.addEventListener('mousedown', e => {
+    ensureAudio();
+    if (APP.phase === 'playing' && !INPUT.pointerLocked && !APP.paused) {
+      requestPointerLockSafe();
+      return;
+    }
+    if (APP.phase === 'waiting' && !INPUT.pointerLocked) {
+      requestPointerLockSafe();
+      return;
+    }
+    if (APP.phase !== 'playing' && APP.phase !== 'waiting') return;
+    if (APP.paused) return;
+
+    if (e.button === 0 && APP.phase === 'playing') {
+      fireShot();
+    } else if (e.button === 2) {
+      INPUT.rmbDown = true;
+      INPUT.rmbDownTime = performance.now();
+      setScope(!INPUT.scoped);
+    }
+  });
+
+  window.addEventListener('mouseup', e => {
+    if (e.button === 2) {
+      const heldMs = performance.now() - INPUT.rmbDownTime;
+      INPUT.rmbDown = false;
+      // Smart hybrid: hold > 220ms and release unscopes; quick click toggles!
+      if (heldMs > 220 && INPUT.scoped && (APP.phase === 'playing' || APP.phase === 'waiting')) {
+        setScope(false);
+      }
+    }
+  });
+
+  window.addEventListener('contextmenu', e => {
+    if (APP.phase === 'playing' || APP.phase === 'waiting' || APP.phase === 'countdown') {
+      e.preventDefault();
+    }
+  });
+
+  // Mouse Look with automatic FOV-matched precision sensitivity when scoped!
+  window.addEventListener('mousemove', e => {
+    if (APP.phase !== 'playing' && APP.phase !== 'countdown' && APP.phase !== 'waiting') return;
+    if (!INPUT.pointerLocked || APP.paused) return;
+
+    const fovFactor = Math.tan(THREE.MathUtils.degToRad(INPUT.currentFov * 0.5)) /
+                      Math.tan(THREE.MathUtils.degToRad(CFG.hipFov * 0.5));
+    const sens = CFG.baseMouseSens * fovFactor;
+
+    INPUT.yaw -= e.movementX * sens;
+    INPUT.pitch -= e.movementY * sens;
+
+    // Allow looking slightly further right when waiting/spectating opponent's lane
+    const minYaw = APP.phase === 'waiting' ? -1.05 : CFG.yawMin;
+    INPUT.yaw = clamp(INPUT.yaw, minYaw, CFG.yawMax);
+    INPUT.pitch = clamp(INPUT.pitch, CFG.pitchMin, CFG.pitchMax);
+
+    INPUT.lastMouseDX = e.movementX;
+    INPUT.lastMouseDY = e.movementY;
+  });
+
+  // Scroll wheel zoom adjustment (2.0x to 4.5x while scoped)
+  window.addEventListener('wheel', e => {
+    if ((APP.phase === 'playing' || APP.phase === 'waiting') && INPUT.scoped) {
+      e.preventDefault();
+      const step = e.deltaY < 0 ? 0.35 : -0.35;
+      INPUT.scopeZoom = clamp(INPUT.scopeZoom + step, CFG.minScopeZoom, CFG.maxScopeZoom);
+      DOM.zoomReadout.textContent = INPUT.scopeZoom.toFixed(1) + '×';
+    }
+  }, { passive: false });
+
+  // Alternate keyboard scope key (Shift) for trackpad players
+  window.addEventListener('keydown', e => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.key === 'Shift' && !e.repeat && (APP.phase === 'playing' || APP.phase === 'waiting') && !APP.paused) {
+      setScope(!INPUT.scoped);
+    }
+  });
+}
+
+// =============================================================================
+// 14. INITIALIZATION
+// =============================================================================
+
+cacheDom();
+loadPackets();
+initScene();
+bindEvents();
+</script>
+</body>
+</html>
